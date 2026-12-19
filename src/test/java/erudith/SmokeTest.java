@@ -51,14 +51,46 @@ public final class SmokeTest {
             }
             check(rejected, "wrong encryption password should be rejected");
 
-            DataStore store = new DataStore(directory.resolve("results"));
+            Path resultsDirectory = directory.resolve("results");
+            DataStore store = new DataStore(resultsDirectory, "test-passphrase".toCharArray());
             Participant participant = new Participant("Фамилия, Имя", "Школа", "5", "2015", "Руководитель");
             store.register(participant);
             store.saveAnswer(participant, questionSets.get(Category.MIDDLE).get(0), "First, option", false, 4);
+            store.complete(participant, 0, 1, false);
             check(store.read("participants.csv").get(1).get(2).equals("Фамилия, Имя"),
                     "CSV fields containing commas should round-trip");
             check(store.read("answers.csv").get(1).get(2).equals("First, option"),
                     "answer CSV fields containing commas should round-trip");
+            check(!new String(Files.readAllBytes(resultsDirectory.resolve("results.enc")), StandardCharsets.UTF_8)
+                            .contains("Фамилия, Имя"),
+                    "result file should not expose participant data as plaintext");
+            boolean resultPasswordRejected = false;
+            try {
+                new DataStore(resultsDirectory, "wrong-password".toCharArray());
+            } catch (Exception expected) {
+                resultPasswordRejected = true;
+            }
+            check(resultPasswordRejected, "wrong result password should be rejected");
+
+            Path emptyDirectory = directory.resolve("empty-results");
+            boolean missingResultsRejected = false;
+            try {
+                new DataStore(emptyDirectory, "test-passphrase".toCharArray(), false);
+            } catch (Exception expected) {
+                missingResultsRejected = true;
+            }
+            check(missingResultsRejected, "admin mode should not initialize an empty result store");
+
+            Path oldFormatDirectory = directory.resolve("old-format-results");
+            Files.createDirectories(oldFormatDirectory);
+            writeLegacyCsv(oldFormatDirectory, "participants.csv",
+                    "\"participant_id\",\"started_at\",\"full_name\",\"school\",\"class\",\"birth_year\",\"leader\"\n"
+                            + "\"old-id\",\"time\",\"Old participant\",\"School\",\"5\",\"2015\",\"Leader\"\n");
+            DataStore freshStore = new DataStore(oldFormatDirectory, "fresh-pass".toCharArray());
+            check(freshStore.read("participants.csv").isEmpty(),
+                    "old CSV results should not be imported");
+            check(Files.exists(oldFormatDirectory.resolve("participants.csv")),
+                    "old CSV files should be left untouched");
             System.out.println("Smoke tests passed.");
         } finally {
             Files.deleteIfExists(encrypted);
@@ -74,6 +106,16 @@ public final class SmokeTest {
                 }
                 Files.deleteIfExists(results);
             }
+            Path oldFormatResults = directory.resolve("old-format-results");
+            if (Files.exists(oldFormatResults)) {
+                try (java.util.stream.Stream<Path> files = Files.list(oldFormatResults)) {
+                    for (Path file : (Iterable<Path>) files::iterator) {
+                        Files.deleteIfExists(file);
+                    }
+                }
+                Files.deleteIfExists(oldFormatResults);
+            }
+            Files.deleteIfExists(directory.resolve("empty-results"));
             Files.deleteIfExists(directory);
         }
     }
@@ -81,6 +123,10 @@ public final class SmokeTest {
     private static void writeQuestions(Path path, String question) throws Exception {
         String source = question + "\nFirst\nSecond\nThird\n2\n";
         Files.write(path, source.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void writeLegacyCsv(Path directory, String filename, String contents) throws Exception {
+        Files.write(directory.resolve(filename), contents.getBytes(StandardCharsets.UTF_8));
     }
 
     private static void check(boolean condition, String message) {

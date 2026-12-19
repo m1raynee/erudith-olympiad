@@ -49,15 +49,22 @@ public final class Main {
                 @Override
                 public void run() {
                     try {
-                        DataStore store = new DataStore(options.data);
                         if (options.admin) {
+                            DataStore store = new DataStore(options.data,
+                                    requestPassword("Пароль хранилища результатов"), false);
                             openAdmin(store);
                         } else {
-                            Map<Category, List<Question>> questions = QuestionPack.decrypt(options.questions,
-                                    requestPassword("Пароль пакета вопросов"));
-                            List<String> schools = readLines(Paths.get("resources", "school"));
-                            new ParticipantWindow(questions, store, schools,
-                                    readLines(Paths.get("resources", "class")), options.minutes).show();
+                            char[] password = requestPassword("Пароль пакета вопросов и результатов");
+                            try {
+                                Map<Category, List<Question>> questions = QuestionPack.decrypt(options.questions,
+                                        password.clone());
+                                DataStore store = new DataStore(options.data, password);
+                                List<String> schools = readLines(Paths.get("resources", "school"));
+                                new ParticipantWindow(questions, store, schools,
+                                        readLines(Paths.get("resources", "class")), options.minutes).show();
+                            } finally {
+                                Arrays.fill(password, '\0');
+                            }
                         }
                     } catch (Exception e) {
                         showError(e.getMessage());
@@ -71,17 +78,6 @@ public final class Main {
     }
 
     private static void openAdmin(DataStore store) throws IOException {
-        String configuredPassword = System.getenv("ERUDITH_ADMIN_PASSWORD");
-        if (configuredPassword == null || configuredPassword.isEmpty()) {
-            throw new IllegalStateException("Для режима организатора задайте переменную ERUDITH_ADMIN_PASSWORD.");
-        }
-        JPasswordField field = new JPasswordField();
-        int result = JOptionPane.showConfirmDialog(null, field, "Пароль организатора",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (result != JOptionPane.OK_OPTION ||
-                !configuredPassword.equals(new String(field.getPassword()))) {
-            throw new SecurityException("Неверный пароль организатора.");
-        }
         new AdminWindow(store).show();
     }
 

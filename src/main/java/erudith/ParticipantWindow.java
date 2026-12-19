@@ -20,6 +20,7 @@ final class ParticipantWindow {
     private final JPanel root = new JPanel(cards);
     private JTextField nameField;
     private JTextField yearField;
+    private JLabel yearLabel;
     private JTextField leaderField;
     private JComboBox<String> schoolBox;
     private JComboBox<String> gradeBox;
@@ -38,7 +39,7 @@ final class ParticipantWindow {
     private ButtonGroup answerGroup;
 
     ParticipantWindow(Map<Category, List<Question>> questionSets, DataStore store, List<String> schools,
-                      List<String> grades, int minutes) {
+            List<String> grades, int minutes) {
         this.questionSets = questionSets;
         this.store = store;
         this.schools = new ArrayList<String>(schools);
@@ -74,15 +75,17 @@ final class ParticipantWindow {
         schoolBox.setEditable(true);
         gradeBox = new JComboBox<String>(grades.toArray(new String[grades.size()]));
         gradeBox.setEditable(false);
-        yearField = new JTextField(Integer.toString(Year.now().getValue() - 12), 8);
+        yearField = new JTextField(8);
+        gradeBox.addActionListener(event -> updateBirthYearVisibility());
         leaderField = new JTextField(28);
 
         int row = 0;
         addField(form, c, row++, "ФИО:", nameField);
         addField(form, c, row++, "Школа:", schoolBox);
         addField(form, c, row++, "Класс / курс:", gradeBox);
-        addField(form, c, row++, "Год рождения:", yearField);
+        yearLabel = addField(form, c, row++, "Год рождения:", yearField);
         addField(form, c, row, "Руководитель:", leaderField);
+        updateBirthYearVisibility();
 
         JButton start = new JButton("Начать олимпиаду");
         start.addActionListener(event -> beginQuiz());
@@ -94,22 +97,21 @@ final class ParticipantWindow {
         JPanel content = new JPanel();
         content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
         content.add(form);
-        JLabel categoryHint = new JLabel("Если класс не указан или выбрано «Другое», категория определяется по году рождения.");
-        categoryHint.setAlignmentX(Component.LEFT_ALIGNMENT);
         content.add(Box.createVerticalStrut(8));
-        content.add(categoryHint);
         panel.add(content);
         return panel;
     }
 
-    private static void addField(JPanel panel, GridBagConstraints c, int row, String label, JComponent input) {
+    private static JLabel addField(JPanel panel, GridBagConstraints c, int row, String label, JComponent input) {
+        JLabel fieldLabel = new JLabel(label);
         c.gridx = 0;
         c.gridy = row;
         c.weightx = 0;
-        panel.add(new JLabel(label), c);
+        panel.add(fieldLabel, c);
         c.gridx = 1;
         c.weightx = 1;
         panel.add(input, c);
+        return fieldLabel;
     }
 
     private JPanel createQuestionPanel() {
@@ -165,7 +167,9 @@ final class ParticipantWindow {
             }
             participant = null;
             nameField.setText("");
-            yearField.setText(Integer.toString(Year.now().getValue() - 12));
+            gradeBox.setSelectedIndex(0);
+            yearField.setText("");
+            updateBirthYearVisibility();
             leaderField.setText("");
             cards.show(root, "registration");
         });
@@ -182,19 +186,25 @@ final class ParticipantWindow {
         String grade = selectedValue(gradeBox);
         String year = yearField.getText().trim();
         String leader = leaderField.getText().trim();
-        if (name.isEmpty() || school.isEmpty() || year.isEmpty() || leader.isEmpty()) {
-            Main.showError("Заполните ФИО, школу, год рождения и руководителя.");
+        if (name.isEmpty() || school.isEmpty() || grade.isEmpty() || leader.isEmpty()) {
+            Main.showError("Заполните ФИО, школу, класс / курс и руководителя.");
             return;
         }
-        int birthYear;
-        try {
-            birthYear = Integer.parseInt(year);
-            if (birthYear < 1900 || birthYear > Year.now().getValue()) {
-                throw new NumberFormatException();
+        int birthYear = 0;
+        if ("Другое".equals(grade)) {
+            if (year.isEmpty()) {
+                Main.showError("Для категории «Другое» укажите год рождения.");
+                return;
             }
-        } catch (NumberFormatException e) {
-            Main.showError("Укажите корректный год рождения.");
-            return;
+            try {
+                birthYear = Integer.parseInt(year);
+                if (birthYear < 1900 || birthYear > Year.now().getValue()) {
+                    throw new NumberFormatException();
+                }
+            } catch (NumberFormatException e) {
+                Main.showError("Укажите корректный год рождения.");
+                return;
+            }
         }
         Category category = Category.forParticipant(grade, birthYear, Year.now().getValue());
         List<Question> questions = questionSets.get(category);
@@ -246,6 +256,18 @@ final class ParticipantWindow {
     private static String selectedValue(JComboBox<String> box) {
         Object value = box.isEditable() ? box.getEditor().getItem() : box.getSelectedItem();
         return value == null ? "" : value.toString().trim();
+    }
+
+    private void updateBirthYearVisibility() {
+        boolean visible = "Другое".equals(selectedValue(gradeBox));
+        yearField.setVisible(visible);
+        yearLabel.setVisible(visible);
+        if (!visible) {
+            yearField.setText("");
+        }
+        Container form = yearField.getParent();
+        form.revalidate();
+        form.repaint();
     }
 
     private void renderQuestion() {
