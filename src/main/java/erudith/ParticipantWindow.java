@@ -14,6 +14,7 @@ final class ParticipantWindow {
     private final DataStore store;
     private final List<String> schools;
     private final List<String> grades;
+    private final String department;
     private final int durationSeconds;
     private final JFrame frame = new JFrame("Олимпиада «Эрудит»");
     private final CardLayout cards = new CardLayout();
@@ -39,11 +40,12 @@ final class ParticipantWindow {
     private ButtonGroup answerGroup;
 
     ParticipantWindow(Map<Category, List<Question>> questionSets, DataStore store, List<String> schools,
-            List<String> grades, int minutes) {
+            List<String> grades, String department, int minutes) {
         this.questionSets = questionSets;
         this.store = store;
         this.schools = new ArrayList<String>(schools);
         this.grades = new ArrayList<String>(grades);
+        this.department = department;
         this.grades.add(0, "");
         this.durationSeconds = minutes * 60;
         frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
@@ -82,6 +84,7 @@ final class ParticipantWindow {
         int row = 0;
         addField(form, c, row++, "ФИО:", nameField);
         addField(form, c, row++, "Школа:", schoolBox);
+        addField(form, c, row++, "Подразделение:", new JLabel(department));
         addField(form, c, row++, "Класс / курс:", gradeBox);
         yearLabel = addField(form, c, row++, "Год рождения:", yearField);
         addField(form, c, row, "Руководитель:", leaderField);
@@ -225,7 +228,7 @@ final class ParticipantWindow {
                 return;
             }
         }
-        participant = new Participant(name, school, grade, year, leader);
+        participant = new Participant(name, school, grade, year, leader, department);
         try {
             store.register(participant);
         } catch (IOException e) {

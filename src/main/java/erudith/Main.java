@@ -11,59 +11,32 @@ public final class Main {
 
     public static void main(String[] args) {
         try {
-            if (args.length > 0 && "--encrypt".equals(args[0])) {
-                if (args.length != 5) {
-                    throw new IllegalArgumentException(
-                            "Использование: --encrypt <младшая.txt> <средняя.txt> <старшая.txt> <пакет>");
-                }
-
-                QuestionPack.encrypt(Paths.get(args[1]), Paths.get(args[2]), Paths.get(args[3]), Paths.get(args[4]),
-                        requestPassword("Пароль для шифрования пакета"));
-                System.out.println("Зашифрованный пакет с тремя категориями сохранен: " + args[4]);
-                return;
-            }
-
-            if (args.length > 0 && "--validate-questions".equals(args[0])) {
-                if (args.length == 2) {
-                    List<Question> questions = QuestionPack.readPlaintext(Paths.get(args[1]));
-                    System.out.println("Проверка пройдена. Вопросов: " + questions.size());
-                    return;
-                }
-
-                if (args.length != 4) {
-                    throw new IllegalArgumentException(
-                            "Использование: --validate-questions <младшая.txt> <средняя.txt> <старшая.txt>");
-                }
-
-                Map<Category, Integer> counts = QuestionPack.validateSources(
-                        Paths.get(args[1]), Paths.get(args[2]), Paths.get(args[3]));
-                for (Category category : Category.values()) {
-                    System.out.println(category.label + " категория: " + counts.get(category) + " вопросов");
-                }
-                return;
-            }
-
             final Options options = Options.parse(args);
             SwingUtilities.invokeLater(new Runnable() {
                 @Override
                 public void run() {
                     try {
-                        if (options.admin) {
-                            DataStore store = new DataStore(options.data,
-                                    requestPassword("Пароль хранилища результатов"), false);
-                            openAdmin(store);
-                        } else {
-                            char[] password = requestPassword("Пароль пакета вопросов и результатов");
-                            try {
-                                Map<Category, List<Question>> questions = QuestionPack.decrypt(options.questions,
-                                        password.clone());
-                                DataStore store = new DataStore(options.data, password);
-                                List<String> schools = readLines(Paths.get("resources", "school"));
-                                new ParticipantWindow(questions, store, schools,
-                                        readLines(Paths.get("resources", "class")), options.minutes).show();
-                            } finally {
-                                Arrays.fill(password, '\0');
+                        List<String> departments = readLines(Paths.get("resources", "department"));
+                        String department = requestDepartment(departments);
+                        if (department == null) {
+                            return;
+                        }
+                        char[] password = requestPassword("Пароль пакета вопросов и результатов");
+                        try {
+                            Map<Category, List<Question>> questions = QuestionPack.decrypt(options.questions,
+                                    password.clone());
+                            DataStore store = new DataStore(options.data, password);
+                            List<String> schools = readLines(Paths.get("resources", "school"));
+                            for (String customSchool : readOptionalLines(Paths.get("resources", "school.custom"))) {
+                                if (!schools.contains(customSchool)) {
+                                    schools.add(customSchool);
+                                }
                             }
+                            new ParticipantWindow(questions, store, schools,
+                                    readLines(Paths.get("resources", "class")),
+                                    department, options.minutes).show();
+                        } finally {
+                            Arrays.fill(password, '\0');
                         }
                     } catch (Exception e) {
                         showError(e.getMessage());
@@ -76,10 +49,6 @@ public final class Main {
         }
     }
 
-    private static void openAdmin(DataStore store) throws IOException {
-        new AdminWindow(store).show();
-    }
-
     private static char[] requestPassword(String title) {
         JPasswordField field = new JPasswordField();
         int result = JOptionPane.showConfirmDialog(null, field, title,
@@ -88,6 +57,16 @@ public final class Main {
             throw new IllegalStateException("Ввод пароля отменен.");
         }
         return field.getPassword();
+    }
+
+    private static String requestDepartment(List<String> departments) throws IOException {
+        if (departments.isEmpty()) {
+            throw new IOException("Список подразделений пуст: resources/department.");
+        }
+        JComboBox<String> departmentBox = new JComboBox<String>(departments.toArray(new String[departments.size()]));
+        int result = JOptionPane.showConfirmDialog(null, departmentBox, "Выберите подразделение",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        return result == JOptionPane.OK_OPTION ? (String) departmentBox.getSelectedItem() : null;
     }
 
     private static List<String> readLines(Path path) throws IOException {
@@ -104,6 +83,10 @@ public final class Main {
         return values;
     }
 
+    private static List<String> readOptionalLines(Path path) throws IOException {
+        return Files.exists(path) ? readLines(path) : Collections.<String>emptyList();
+    }
+
     static void showError(String message) {
         JOptionPane.showMessageDialog(null, message == null ? "Неизвестная ошибка." : message,
                 "Ошибка", JOptionPane.ERROR_MESSAGE);
@@ -113,14 +96,11 @@ public final class Main {
         private Path questions = Paths.get("resources", "questions.pack");
         private Path data = Paths.get("data");
         private int minutes = 60;
-        private boolean admin;
 
         private static Options parse(String[] args) {
             Options options = new Options();
             for (int i = 0; i < args.length; i++) {
-                if ("--admin".equals(args[i])) {
-                    options.admin = true;
-                } else if ("--questions".equals(args[i]) && i + 1 < args.length) {
+                if ("--questions".equals(args[i]) && i + 1 < args.length) {
                     options.questions = Paths.get(args[++i]);
                 } else if ("--data".equals(args[i]) && i + 1 < args.length) {
                     options.data = Paths.get(args[++i]);
@@ -131,7 +111,7 @@ public final class Main {
                     }
                 } else {
                     throw new IllegalArgumentException("Неизвестный параметр: " + args[i]
-                            + ". Доступны --admin, --questions, --data и --minutes.");
+                            + ". Доступны --questions, --data и --minutes.");
                 }
             }
             return options;

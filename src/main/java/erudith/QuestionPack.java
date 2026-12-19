@@ -6,16 +6,13 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.PBEKeySpec;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
-import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
-import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -60,76 +57,6 @@ final class QuestionPack {
         return deserialize(plaintext);
     }
 
-    static void encrypt(Path junior, Path middle, Path senior, Path target, char[] password) throws Exception {
-        EnumMap<Category, Path> sourceFiles = new EnumMap<Category, Path>(Category.class);
-        sourceFiles.put(Category.JUNIOR, junior);
-        sourceFiles.put(Category.MIDDLE, middle);
-        sourceFiles.put(Category.SENIOR, senior);
-        byte[] plaintext = serializeSources(sourceFiles);
-
-        byte[] salt = new byte[SALT_SIZE];
-        byte[] nonce = new byte[NONCE_SIZE];
-        SecureRandom random = new SecureRandom();
-        random.nextBytes(salt);
-        random.nextBytes(nonce);
-        byte[] encrypted = crypt(Cipher.ENCRYPT_MODE, plaintext, password, salt, nonce);
-        ByteBuffer output = ByteBuffer.allocate(MAGIC.length + salt.length + nonce.length + encrypted.length);
-        output.put(MAGIC).put(salt).put(nonce).put(encrypted);
-        Path parent = target.toAbsolutePath().getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
-        Files.write(target, output.array());
-    }
-
-    static List<Question> readPlaintext(Path path) throws IOException {
-        return parse(new String(Files.readAllBytes(path), StandardCharsets.UTF_8), 0);
-    }
-
-    static Map<Category, Integer> validateSources(Path junior, Path middle, Path senior) throws IOException {
-        EnumMap<Category, Path> sources = new EnumMap<Category, Path>(Category.class);
-        sources.put(Category.JUNIOR, junior);
-        sources.put(Category.MIDDLE, middle);
-        sources.put(Category.SENIOR, senior);
-        EnumMap<Category, Integer> counts = new EnumMap<Category, Integer>(Category.class);
-        int offset = 0;
-        for (Category category : Category.values()) {
-            List<Question> questions = parse(new String(Files.readAllBytes(sources.get(category)),
-                    StandardCharsets.UTF_8), offset);
-            if (questions.isEmpty()) {
-                throw new IOException("Набор «" + category.label + "» не может быть пустым.");
-            }
-            counts.put(category, questions.size());
-            offset += questions.size();
-        }
-        return counts;
-    }
-
-    private static byte[] serializeSources(Map<Category, Path> sources) throws IOException {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        DataOutputStream output = new DataOutputStream(bytes);
-        output.writeInt(PAYLOAD_VERSION);
-        int offset = 0;
-        for (Category category : Category.values()) {
-            List<Question> questions = parse(new String(Files.readAllBytes(sources.get(category)),
-                    StandardCharsets.UTF_8), offset);
-            if (questions.isEmpty()) {
-                throw new IOException("Набор «" + category.label + "» не может быть пустым.");
-            }
-            output.writeInt(questions.size());
-            for (Question question : questions) {
-                writeString(output, question.text);
-                for (String choice : question.choices) {
-                    writeString(output, choice);
-                }
-                output.writeInt(question.correctChoice);
-            }
-            offset += questions.size();
-        }
-        output.flush();
-        return bytes.toByteArray();
-    }
-
     private static Map<Category, List<Question>> deserialize(byte[] plaintext) throws IOException {
         DataInputStream input = new DataInputStream(new ByteArrayInputStream(plaintext));
         if (input.readInt() != PAYLOAD_VERSION) {
@@ -161,12 +88,6 @@ final class QuestionPack {
         return result;
     }
 
-    private static void writeString(DataOutputStream output, String value) throws IOException {
-        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-        output.writeInt(bytes.length);
-        output.write(bytes);
-    }
-
     private static String readString(DataInputStream input) throws IOException {
         int length = input.readInt();
         if (length < 0 || length > MAX_TEXT_BYTES) {
@@ -195,7 +116,7 @@ final class QuestionPack {
         }
     }
 
-    private static List<Question> parse(String text, int idOffset) throws IOException {
+    static List<Question> parseSource(String text, int idOffset) throws IOException {
         List<String> lines = new ArrayList<String>();
         for (String line : text.replace("\r\n", "\n").replace('\r', '\n').split("\n")) {
             if (!line.trim().isEmpty()) {

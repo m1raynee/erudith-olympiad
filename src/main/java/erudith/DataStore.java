@@ -27,14 +27,10 @@ final class DataStore {
     private final SecretKeySpec key;
 
     DataStore(Path directory, char[] password) throws IOException {
-        this(directory, password, true);
-    }
-
-    DataStore(Path directory, char[] password, boolean createIfMissing) throws IOException {
         Files.createDirectories(directory);
         file = directory.resolve("results.enc");
         try {
-            key = initialize(directory, password, createIfMissing);
+            key = initialize(directory, password);
         } finally {
             Arrays.fill(password, '\0');
         }
@@ -43,7 +39,7 @@ final class DataStore {
     synchronized void register(Participant participant) throws IOException {
         append("participants.csv", new String[] {
                 participant.id, Instant.now().toString(), participant.name, participant.school,
-                participant.grade, participant.birthYear, participant.leader
+                participant.grade, participant.birthYear, participant.leader, participant.department
         });
     }
 
@@ -62,51 +58,6 @@ final class DataStore {
         });
     }
 
-    synchronized List<List<String>> read(String filename) throws IOException {
-        byte type = typeFor(filename);
-        List<List<String>> rows = new ArrayList<List<String>>();
-        try (DataInputStream input = new DataInputStream(Files.newInputStream(file))) {
-            readHeader(input);
-            byte[] record = readRecord(input, key);
-            if (!Arrays.equals(VERIFIER, record)) {
-                throw new IOException("Пароль не подходит к хранилищу результатов.");
-            }
-            while ((record = readRecord(input, key)) != null) {
-                if (record.length == 0) {
-                    throw new IOException("Повреждено зашифрованное хранилище результатов.");
-                }
-                if (record[0] == type) {
-                    rows.add(parseCsvLine(new String(record, 1, record.length - 1, StandardCharsets.UTF_8)));
-                }
-            }
-        } catch (GeneralSecurityException e) {
-            throw new IOException("Не удалось расшифровать хранилище результатов.", e);
-        }
-        if (rows.isEmpty()) {
-            return Collections.emptyList();
-        }
-        rows.add(0, Arrays.asList(headerFor(filename)));
-        return rows;
-    }
-
-    synchronized void exportCsv(Path directory) throws IOException {
-        Files.createDirectories(directory);
-        for (String filename : new String[]{"participants.csv", "answers.csv", "completions.csv"}) {
-            List<List<String>> rows = read(filename);
-            if (rows.isEmpty()) {
-                rows = new ArrayList<List<String>>();
-                rows.add(Arrays.asList(headerFor(filename)));
-            }
-            try (BufferedWriter writer = Files.newBufferedWriter(directory.resolve(filename),
-                    StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
-                    StandardOpenOption.TRUNCATE_EXISTING)) {
-                for (List<String> row : rows) {
-                    writeCsvRow(writer, row.toArray(new String[row.size()]));
-                }
-            }
-        }
-    }
-
     private void append(String filename, String[] values) throws IOException {
         byte type = typeFor(filename);
         byte[] csv = csvRow(values).getBytes(StandardCharsets.UTF_8);
@@ -120,8 +71,7 @@ final class DataStore {
         }
     }
 
-    private static SecretKeySpec initialize(Path directory, char[] password, boolean createIfMissing)
-            throws IOException {
+    private static SecretKeySpec initialize(Path directory, char[] password) throws IOException {
         Path file = directory.resolve("results.enc");
         if (Files.exists(file)) {
             byte[] salt;
@@ -135,9 +85,6 @@ final class DataStore {
             return key;
         }
 
-        if (!createIfMissing) {
-            throw new IOException("Зашифрованные результаты не найдены. Сначала запустите тестирование.");
-        }
         byte[] salt = new byte[SALT_SIZE];
         RANDOM.nextBytes(salt);
         SecretKeySpec key = deriveKey(password, salt);
@@ -174,8 +121,7 @@ final class DataStore {
             if (!Arrays.equals(VERIFIER, readRecord(input, key))) {
                 throw new IOException("Неверный пароль хранилища результатов.");
             }
-            while (readRecord(input, key) != null) {
-            }
+            validateRemainingRecords(input);
         } catch (GeneralSecurityException e) {
             throw new IOException("Неверный пароль или повреждено хранилище результатов.", e);
         } catch (EOFException e) {
@@ -238,6 +184,30 @@ final class DataStore {
         return cipher.doFinal(encrypted);
     }
 
+    private static void validateRemainingRecords(DataInputStream input) throws IOException {
+        while (true) {
+            int first = input.read();
+            if (first < 0) {
+                return;
+            }
+            byte[] remainingLength = new byte[3];
+            input.readFully(remainingLength);
+            int length = (first << 24) | ((remainingLength[0] & 0xff) << 16)
+                    | ((remainingLength[1] & 0xff) << 8) | (remainingLength[2] & 0xff);
+            if (length < NONCE_SIZE + TAG_SIZE || length > MAX_RECORD_SIZE) {
+                throw new IOException("Длина зашифрованной записи некорректна.");
+            }
+            int remaining = length;
+            while (remaining > 0) {
+                int skipped = input.skipBytes(remaining);
+                if (skipped <= 0) {
+                    throw new EOFException("Зашифрованная запись оборвана.");
+                }
+                remaining -= skipped;
+            }
+        }
+    }
+
     private static SecretKeySpec deriveKey(char[] password, byte[] salt) throws IOException {
         PBEKeySpec spec = new PBEKeySpec(password, salt, ITERATIONS, 128);
         try {
@@ -273,31 +243,6 @@ final class DataStore {
         writer.write(System.lineSeparator());
     }
 
-    private static List<String> parseCsvLine(String line) throws IOException {
-        List<String> fields = new ArrayList<String>();
-        StringBuilder field = new StringBuilder();
-        boolean quoted = false;
-        for (int i = 0; i < line.length(); i++) {
-            char current = line.charAt(i);
-            if (quoted && current == '"' && i + 1 < line.length() && line.charAt(i + 1) == '"') {
-                field.append('"');
-                i++;
-            } else if (current == '"') {
-                quoted = !quoted;
-            } else if (current == ',' && !quoted) {
-                fields.add(field.toString());
-                field.setLength(0);
-            } else {
-                field.append(current);
-            }
-        }
-        if (quoted) {
-            throw new IOException("Повреждена строка CSV статистики.");
-        }
-        fields.add(field.toString());
-        return fields;
-    }
-
     private static byte typeFor(String filename) {
         if ("participants.csv".equals(filename)) {
             return (byte) 'P';
@@ -311,21 +256,6 @@ final class DataStore {
         throw new IllegalArgumentException("Неизвестный тип результатов: " + filename);
     }
 
-    private static String[] headerFor(String filename) {
-        if ("participants.csv".equals(filename)) {
-            return new String[] { "participant_id", "started_at", "full_name", "school", "class", "birth_year",
-                    "leader" };
-        }
-        if ("answers.csv".equals(filename)) {
-            return new String[] { "participant_id", "question_id", "selected_answer", "correct", "answered_at",
-                    "elapsed_seconds" };
-        }
-        if ("completions.csv".equals(filename)) {
-            return new String[] { "participant_id", "completed_at", "correct_answers", "total_questions", "timed_out" };
-        }
-        throw new IllegalArgumentException("Неизвестный тип результатов: " + filename);
-    }
-
 }
 
 final class Participant {
@@ -335,12 +265,14 @@ final class Participant {
     final String grade;
     final String birthYear;
     final String leader;
+    final String department;
 
-    Participant(String name, String school, String grade, String birthYear, String leader) {
+    Participant(String name, String school, String grade, String birthYear, String leader, String department) {
         this.name = name;
         this.school = school;
         this.grade = grade;
         this.birthYear = birthYear;
         this.leader = leader;
+        this.department = department;
     }
 }
