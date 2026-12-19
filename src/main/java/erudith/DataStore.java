@@ -89,6 +89,24 @@ final class DataStore {
         return rows;
     }
 
+    synchronized void exportCsv(Path directory) throws IOException {
+        Files.createDirectories(directory);
+        for (String filename : new String[]{"participants.csv", "answers.csv", "completions.csv"}) {
+            List<List<String>> rows = read(filename);
+            if (rows.isEmpty()) {
+                rows = new ArrayList<List<String>>();
+                rows.add(Arrays.asList(headerFor(filename)));
+            }
+            try (BufferedWriter writer = Files.newBufferedWriter(directory.resolve(filename),
+                    StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
+                    StandardOpenOption.TRUNCATE_EXISTING)) {
+                for (List<String> row : rows) {
+                    writeCsvRow(writer, row.toArray(new String[row.size()]));
+                }
+            }
+        }
+    }
+
     private void append(String filename, String[] values) throws IOException {
         byte type = typeFor(filename);
         byte[] csv = csvRow(values).getBytes(StandardCharsets.UTF_8);

@@ -61,6 +61,17 @@ public final class SmokeTest {
                     "CSV fields containing commas should round-trip");
             check(store.read("answers.csv").get(1).get(2).equals("First, option"),
                     "answer CSV fields containing commas should round-trip");
+            Path exportDirectory = directory.resolve("csv-export");
+            store.exportCsv(exportDirectory);
+            check(Files.readAllLines(exportDirectory.resolve("participants.csv"), StandardCharsets.UTF_8)
+                            .get(1).contains("Фамилия, Имя"),
+                    "decrypted participant CSV should be exported");
+            check(Files.readAllLines(exportDirectory.resolve("answers.csv"), StandardCharsets.UTF_8)
+                            .get(1).contains("\"false\""),
+                    "decrypted answer correctness should be exported");
+            check(Files.readAllLines(exportDirectory.resolve("completions.csv"), StandardCharsets.UTF_8)
+                            .get(1).contains("\"0\""),
+                    "decrypted completion results should be exported");
             check(!new String(Files.readAllBytes(resultsDirectory.resolve("results.enc")), StandardCharsets.UTF_8)
                             .contains("Фамилия, Имя"),
                     "result file should not expose participant data as plaintext");
@@ -105,6 +116,15 @@ public final class SmokeTest {
                     }
                 }
                 Files.deleteIfExists(results);
+            }
+            Path csvExport = directory.resolve("csv-export");
+            if (Files.exists(csvExport)) {
+                try (java.util.stream.Stream<Path> files = Files.list(csvExport)) {
+                    for (Path file : (Iterable<Path>) files::iterator) {
+                        Files.deleteIfExists(file);
+                    }
+                }
+                Files.deleteIfExists(csvExport);
             }
             Path oldFormatResults = directory.resolve("old-format-results");
             if (Files.exists(oldFormatResults)) {

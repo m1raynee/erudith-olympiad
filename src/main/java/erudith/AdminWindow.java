@@ -4,6 +4,7 @@ import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.io.IOException;
+import java.nio.file.*;
 import java.util.*;
 import java.util.List;
 
@@ -60,8 +61,48 @@ final class AdminWindow {
         frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
         frame.add(summary, BorderLayout.NORTH);
         frame.add(new JScrollPane(table), BorderLayout.CENTER);
+        JButton export = new JButton("Экспортировать расшифрованные CSV…");
+        export.addActionListener(event -> exportCsv(frame));
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        actions.add(export);
+        frame.add(actions, BorderLayout.SOUTH);
         frame.setSize(900, 520);
         frame.setLocationRelativeTo(null);
         frame.setVisible(true);
+    }
+
+    private void exportCsv(Component parent) {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Выберите папку для CSV-файлов");
+        chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+        if (chooser.showSaveDialog(parent) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+
+        Path directory = chooser.getSelectedFile().toPath();
+        String[] filenames = {"participants.csv", "answers.csv", "completions.csv"};
+        boolean overwrite = false;
+        for (String filename : filenames) {
+            if (Files.exists(directory.resolve(filename))) {
+                overwrite = true;
+                break;
+            }
+        }
+        if (overwrite && JOptionPane.showConfirmDialog(parent,
+                "В выбранной папке уже есть файлы экспорта. Перезаписать их?",
+                "Подтверждение перезаписи", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE)
+                != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        try {
+            store.exportCsv(directory);
+            JOptionPane.showMessageDialog(parent,
+                    "Расшифрованные CSV сохранены в:\n" + directory.toAbsolutePath()
+                            + "\n\nЭти файлы не зашифрованы — храните их в защищенном месте.",
+                    "Экспорт завершен", JOptionPane.INFORMATION_MESSAGE);
+        } catch (IOException e) {
+            Main.showError("Не удалось экспортировать результаты: " + e.getMessage());
+        }
     }
 }
