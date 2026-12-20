@@ -5,6 +5,7 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.BorderLayout;
 import java.awt.Dialog;
 import java.awt.Frame;
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -77,6 +78,7 @@ public final class OrganizerMain {
         outputChooser.setDialogTitle("Выберите папку для сводных CSV-файлов");
         outputChooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
         outputChooser.setAcceptAllFileFilterUsed(false);
+        outputChooser.setCurrentDirectory(new File(selected[0].getParent()));
         if (outputChooser.showSaveDialog(null) != JFileChooser.APPROVE_OPTION) {
             Arrays.fill(password, '\0');
             return;
@@ -85,8 +87,8 @@ public final class OrganizerMain {
         final Path outputDirectory = outputChooser.getSelectedFile().toPath();
         if (containsExportFiles(outputDirectory)
                 && JOptionPane.showConfirmDialog(null, "В папке уже есть файлы экспорта. Перезаписать их?",
-                "Подтверждение перезаписи", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE)
-                != JOptionPane.YES_OPTION) {
+                        "Подтверждение перезаписи", JOptionPane.YES_NO_OPTION,
+                        JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
             Arrays.fill(password, '\0');
             return;
         }
@@ -98,7 +100,7 @@ public final class OrganizerMain {
         final char[] selectedPassword = password;
         final JDialog progress = new JDialog((Frame) null, "Обработка результатов", Dialog.ModalityType.MODELESS);
         progress.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-        progress.add(new JLabel("Расшифровка и объединение файлов…"), BorderLayout.CENTER);
+        progress.add(new JLabel("Расшифровка и объединение файлов..."), BorderLayout.CENTER);
         progress.setSize(300, 90);
         progress.setLocationRelativeTo(null);
 
@@ -131,7 +133,7 @@ public final class OrganizerMain {
     }
 
     private static boolean containsExportFiles(Path directory) {
-        for (String filename : new String[]{"summary.csv", "participants.csv", "answers.csv", "completions.csv"}) {
+        for (String filename : new String[] { "summary.csv", "participants.csv", "answers.csv", "completions.csv" }) {
             if (Files.exists(directory.resolve(filename))) {
                 return true;
             }

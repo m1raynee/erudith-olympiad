@@ -83,16 +83,16 @@ final class ResultsCollector {
 
             List<List<String>> summary = createSummary(participants, completions);
             List<List<String>> participantRows = withHeader(
-                    new String[]{"source_file", "participant_id", "started_at", "full_name", "school", "class",
-                            "birth_year", "leader", "department"},
+                    new String[] { "source_file", "participant_id", "started_at", "full_name", "school", "class",
+                            "birth_year", "leader", "department" },
                     participantExport);
             List<List<String>> answerRows = withHeader(
-                    new String[]{"source_file", "department", "participant_id", "question_id", "selected_answer",
-                            "correct", "answered_at", "elapsed_seconds"},
+                    new String[] { "source_file", "department", "participant_id", "question_id", "selected_answer",
+                            "correct", "answered_at", "elapsed_seconds" },
                     answerExport);
             List<List<String>> completionRows = withHeader(
-                    new String[]{"source_file", "department", "participant_id", "completed_at", "correct_answers",
-                            "total_questions", "timed_out"},
+                    new String[] { "source_file", "department", "participant_id", "completed_at", "correct_answers",
+                            "total_questions", "timed_out" },
                     completionExport);
 
             Map<String, List<List<String>>> output = new LinkedHashMap<String, List<List<String>>>();

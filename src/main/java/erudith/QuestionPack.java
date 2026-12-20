@@ -124,7 +124,8 @@ final class QuestionPack {
             }
         }
         if (lines.isEmpty() || lines.size() % 5 != 0) {
-            throw new IOException("Неверный формат вопросов: на каждый вопрос нужны текст, 3 варианта и номер ответа (1-3).");
+            throw new IOException(
+                    "Неверный формат вопросов: на каждый вопрос нужны текст, 3 варианта и номер ответа (1-3).");
         }
         List<Question> result = new ArrayList<Question>();
         for (int i = 0; i < lines.size(); i += 5) {

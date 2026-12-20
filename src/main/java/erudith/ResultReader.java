@@ -30,7 +30,7 @@ final class ResultReader {
     private final Map<String, List<List<String>>> tables = new HashMap<String, List<List<String>>>();
 
     ResultReader(Path file, char[] password) throws IOException {
-        for (String filename : new String[]{"participants.csv", "answers.csv", "completions.csv"}) {
+        for (String filename : new String[] { "participants.csv", "answers.csv", "completions.csv" }) {
             List<List<String>> rows = new ArrayList<List<String>>();
             rows.add(Arrays.asList(headerFor(filename)));
             tables.put(filename, rows);
@@ -161,15 +161,15 @@ final class ResultReader {
 
     private static String[] headerFor(String filename) {
         if ("participants.csv".equals(filename)) {
-            return new String[]{"participant_id", "started_at", "full_name", "school", "class", "birth_year",
-                    "leader", "department"};
+            return new String[] { "participant_id", "started_at", "full_name", "school", "class", "birth_year",
+                    "leader", "department" };
         }
         if ("answers.csv".equals(filename)) {
-            return new String[]{"participant_id", "question_id", "selected_answer", "correct", "answered_at",
-                    "elapsed_seconds"};
+            return new String[] { "participant_id", "question_id", "selected_answer", "correct", "answered_at",
+                    "elapsed_seconds" };
         }
         if ("completions.csv".equals(filename)) {
-            return new String[]{"participant_id", "completed_at", "correct_answers", "total_questions", "timed_out"};
+            return new String[] { "participant_id", "completed_at", "correct_answers", "total_questions", "timed_out" };
         }
         throw new IllegalArgumentException("Неизвестный тип результатов: " + filename);
     }
