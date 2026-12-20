@@ -1,11 +1,15 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-where java >nul 2>nul
-if errorlevel 1 (
-  echo Java не найдена. Установите JRE и проверьте PATH.
-  pause
-  exit /b 1
+set "JAVA=runtime\bin\java.exe"
+if not exist "%JAVA%" (
+  where java >nul 2>nul
+  if errorlevel 1 (
+    echo Не найдена приложенная JRE или команда java в PATH.
+    pause
+    exit /b 1
+  )
+  set "JAVA=java"
 )
-java -jar app\erudith-test.jar
+"%JAVA%" -jar app\erudith-test.jar
 if errorlevel 1 pause
