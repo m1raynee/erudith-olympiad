@@ -23,6 +23,7 @@ public final class Main {
                         }
                         char[] password = requestPassword("Пароль пакета вопросов и результатов");
                         try {
+                            char[] closePassword = password.clone();
                             Map<Category, List<Question>> questions = QuestionPack.decrypt(options.questions,
                                     password.clone());
                             DataStore store = new DataStore(options.data, password);
@@ -34,7 +35,7 @@ public final class Main {
                             }
                             new ParticipantWindow(questions, store, schools,
                                     readLines(Paths.get("resources", "class")),
-                                    department, options.minutes).show();
+                                    department, options.minutes, closePassword).show();
                         } finally {
                             Arrays.fill(password, '\0');
                         }

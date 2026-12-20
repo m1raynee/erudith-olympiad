@@ -15,10 +15,19 @@ public final class SmokeTest {
             testQuestionPacks(directory);
             testEncryptedCollection(directory);
             testOldPlaintextIsNotImported(directory);
+            testClosePassword();
             System.out.println("Smoke tests passed.");
         } finally {
             deleteTree(directory);
         }
+    }
+
+    private static void testClosePassword() {
+        char[] expected = "test-passphrase".toCharArray();
+        char[] correct = "test-passphrase".toCharArray();
+        char[] wrong = "wrong-passphrase".toCharArray();
+        check(ParticipantWindow.verifyPassword(correct, expected), "close password should accept the exact password");
+        check(!ParticipantWindow.verifyPassword(wrong, expected), "close password should reject a wrong password");
     }
 
     private static void testQuestionPacks(Path directory) throws Exception {

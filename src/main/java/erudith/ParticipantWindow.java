@@ -2,6 +2,8 @@ package erudith;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -38,9 +40,10 @@ final class ParticipantWindow {
     private JLabel questionLabel;
     private JRadioButton[] answerButtons;
     private ButtonGroup answerGroup;
+    private char[] closePassword;
 
     ParticipantWindow(Map<Category, List<Question>> questionSets, DataStore store, List<String> schools,
-            List<String> grades, String department, int minutes) {
+            List<String> grades, String department, int minutes, char[] closePassword) {
         this.questionSets = questionSets;
         this.store = store;
         this.schools = new ArrayList<String>(schools);
@@ -48,7 +51,15 @@ final class ParticipantWindow {
         this.department = department;
         this.grades.add(0, "");
         this.durationSeconds = minutes * 60;
-        frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
+        this.closePassword = Arrays.copyOf(closePassword, closePassword.length);
+        Arrays.fill(closePassword, '\0');
+        frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        frame.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent event) {
+                requestClose();
+            }
+        });
         frame.setSize(760, 540);
         frame.setMinimumSize(new Dimension(620, 420));
         frame.setLocationRelativeTo(null);
@@ -56,6 +67,44 @@ final class ParticipantWindow {
         root.add(createQuestionPanel(), "question");
         root.add(createCompletePanel(), "complete");
         frame.setContentPane(root);
+    }
+
+    private void requestClose() {
+        JPasswordField field = new JPasswordField();
+        int result = JOptionPane.showConfirmDialog(frame, field, "Для закрытия окна введите пароль",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (result != JOptionPane.OK_OPTION) {
+            return;
+        }
+        char[] enteredPassword = field.getPassword();
+        try {
+            if (!verifyPassword(enteredPassword, closePassword)) {
+                Main.showError("Неверный пароль.");
+                return;
+            }
+            if (timer != null) {
+                timer.stop();
+            }
+            Arrays.fill(closePassword, '\0');
+            frame.dispose();
+            System.exit(0);
+        } finally {
+            Arrays.fill(enteredPassword, '\0');
+        }
+    }
+
+    static boolean verifyPassword(char[] enteredPassword, char[] expectedPassword) {
+        if (enteredPassword == null || expectedPassword == null) {
+            return false;
+        }
+        int difference = enteredPassword.length ^ expectedPassword.length;
+        int length = Math.max(enteredPassword.length, expectedPassword.length);
+        for (int i = 0; i < length; i++) {
+            char entered = i < enteredPassword.length ? enteredPassword[i] : '\0';
+            char expected = i < expectedPassword.length ? expectedPassword[i] : '\0';
+            difference |= entered ^ expected;
+        }
+        return difference == 0;
     }
 
     void show() {
