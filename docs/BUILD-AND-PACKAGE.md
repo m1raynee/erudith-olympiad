@@ -52,7 +52,7 @@ java -jar build/erudith-organizer.jar --encrypt questions/junior.txt questions/m
 Перед выпуском архивов:
 
 - проверьте `resources/school` и `resources/class`;
-- убедитесь, что `resources/department` содержит шесть правильных названий подразделений, по одному на строку;
+- убедитесь, что `resources/department` содержит названия подразделений, по одному на строку;
 - проверьте, что `resources/questions.pack` создан после последнего изменения заданий.
 
 ## 5. Соберите архивы для Windows и Linux
@@ -93,14 +93,6 @@ erudith-test-windows-x64/    # аналогично erudith-test-linux-x64/
     department
     questions.pack
     school
-```
-
-Скрипт собирает только тестовые архивы. Архив организатора подготовьте отдельно:
-
-```text
-erudith-organizer-<мероприятие>/
-  app/
-    erudith-organizer.jar
 ```
 
 Если собираете архив вручную, сохраняйте указанную структуру каталогов. Не добавляйте в тестовый архив:
