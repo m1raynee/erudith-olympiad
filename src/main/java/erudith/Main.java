@@ -1,7 +1,10 @@
 package erudith;
 
 import javax.swing.*;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.nio.file.*;
 import java.util.*;
 
@@ -68,18 +71,36 @@ public final class Main {
         return result == JOptionPane.OK_OPTION ? (String) departmentBox.getSelectedItem() : null;
     }
 
-    private static List<String> readLines(Path path) throws IOException {
+    static List<String> readLines(Path path) throws IOException {
+        InputStream resource = null;
         if (!Files.exists(path)) {
-            throw new IOException("Не найден файл со списком: " + path.toAbsolutePath());
+            resource = Main.class.getResourceAsStream("/resources/" + path.getFileName().toString());
+            if (resource == null) {
+                throw new IOException("Не найден файл со списком или ресурс: " + path.toAbsolutePath());
+            }
         }
         List<String> values = new ArrayList<String>();
-        for (String line : Files.readAllLines(path, java.nio.charset.StandardCharsets.UTF_8)) {
-            String value = line.trim();
-            if (!value.isEmpty() && !values.contains(value)) {
-                values.add(value);
+        if (resource == null) {
+            for (String line : Files.readAllLines(path, java.nio.charset.StandardCharsets.UTF_8)) {
+                addLine(values, line);
+            }
+        } else {
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(resource, java.nio.charset.StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    addLine(values, line);
+                }
             }
         }
         return values;
+    }
+
+    private static void addLine(List<String> values, String line) {
+        String value = line.trim();
+        if (!value.isEmpty() && !values.contains(value)) {
+            values.add(value);
+        }
     }
 
     private static List<String> readOptionalLines(Path path) throws IOException {
@@ -92,9 +113,15 @@ public final class Main {
     }
 
     private static final class Options {
-        private Path questions = Paths.get("resources", "questions.pack");
+        private Path questions = defaultQuestionsPath();
         private Path data = Paths.get("data");
         private int minutes = 60;
+
+        private static Path defaultQuestionsPath() {
+            Path packaged = Paths.get("questions.pack");
+            Path legacy = Paths.get("resources", "questions.pack");
+            return Files.exists(packaged) || !Files.exists(legacy) ? packaged : legacy;
+        }
 
         private static Options parse(String[] args) {
             Options options = new Options();

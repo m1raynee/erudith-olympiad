@@ -21,6 +21,7 @@ import java.util.Map;
 
 final class QuestionPack {
     private static final byte[] MAGIC = "ERUDITH2".getBytes(StandardCharsets.US_ASCII);
+    private static final String[] LEGACY_CHOICE_LABELS = { "а)", "б)", "в)" };
     private static final int SALT_SIZE = 16;
     private static final int NONCE_SIZE = 12;
     private static final int ITERATIONS = 150000;
@@ -123,30 +124,104 @@ final class QuestionPack {
                 lines.add(line.trim());
             }
         }
+        if (isLegacyFormat(lines)) {
+            return parseLegacySource(lines, idOffset);
+        }
         if (lines.isEmpty() || lines.size() % 5 != 0) {
             throw new IOException(
                     "Неверный формат вопросов: на каждый вопрос нужны текст, 3 варианта и номер ответа (1-3).");
         }
         List<Question> result = new ArrayList<Question>();
         for (int i = 0; i < lines.size(); i += 5) {
-            int correct;
-            try {
-                correct = Integer.parseInt(lines.get(i + 4));
-            } catch (NumberFormatException e) {
-                throw new IOException("Вопрос " + (i / 5 + 1) + ": номер правильного ответа должен быть 1, 2 или 3.");
-            }
-            if (correct < 1 || correct > 3) {
-                throw new IOException("Вопрос " + (i / 5 + 1) + ": номер правильного ответа должен быть 1, 2 или 3.");
-            }
+            int correct = parseCorrectChoice(lines.get(i + 4), i / 5 + 1);
             for (int option = 1; option <= 3; option++) {
                 if (lines.get(i + option).isEmpty()) {
                     throw new IOException("Вопрос " + (i / 5 + 1) + ": вариант ответа не может быть пустым.");
                 }
             }
             result.add(new Question(idOffset + i / 5 + 1, lines.get(i),
-                    Arrays.asList(lines.get(i + 1), lines.get(i + 2), lines.get(i + 3)), correct - 1));
+                    Arrays.asList(lines.get(i + 1), lines.get(i + 2), lines.get(i + 3)), correct));
         }
         return result;
+    }
+
+    private static boolean isLegacyFormat(List<String> lines) {
+        return lines.size() >= 2 && hasLegacyQuestionNumber(lines.get(0))
+                && hasLegacyChoiceLabel(lines.get(1), 0);
+    }
+
+    private static boolean hasLegacyQuestionNumber(String line) {
+        int period = line.indexOf('.');
+        if (period < 1) {
+            return false;
+        }
+        for (int i = 0; i < period; i++) {
+            if (line.charAt(i) < '0' || line.charAt(i) > '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<Question> parseLegacySource(List<String> lines, int idOffset) throws IOException {
+        if (lines.size() % 5 != 0) {
+            throw new IOException("Неверный старый формат вопросов: на каждый вопрос нужны номер, "
+                    + "текст, три варианта с метками «а)», «б)», «в)» и номер ответа (1-3).");
+        }
+        List<Question> result = new ArrayList<Question>();
+        for (int i = 0; i < lines.size(); i += 5) {
+            int questionNumber = i / 5 + 1;
+            String questionLine = lines.get(i);
+            if (!hasLegacyQuestionNumber(questionLine)) {
+                throw new IOException("Старый формат: вопрос " + questionNumber
+                        + " должен начинаться с номера и точки.");
+            }
+            String questionText = questionLine.substring(questionLine.indexOf('.') + 1).trim();
+            if (questionText.isEmpty()) {
+                throw new IOException("Старый формат: текст вопроса " + questionNumber + " не может быть пустым.");
+            }
+
+            List<String> choices = new ArrayList<String>(3);
+            for (int option = 0; option < LEGACY_CHOICE_LABELS.length; option++) {
+                String line = lines.get(i + option + 1);
+                if (!hasLegacyChoiceLabel(line, option)) {
+                    throw new IOException("Старый формат: вопрос " + questionNumber + ", вариант "
+                            + (option + 1) + " должен начинаться с метки «"
+                            + LEGACY_CHOICE_LABELS[option] + "».");
+                }
+                String choice = line.substring(LEGACY_CHOICE_LABELS[option].length()).trim();
+                if (choice.endsWith(";") || choice.endsWith(".")) {
+                    choice = choice.substring(0, choice.length() - 1).trim();
+                }
+                if (choice.isEmpty()) {
+                    throw new IOException("Старый формат: вопрос " + questionNumber
+                            + ", вариант ответа не может быть пустым.");
+                }
+                choices.add(choice);
+            }
+            int correct = parseCorrectChoice(lines.get(i + 4), questionNumber);
+            result.add(new Question(idOffset + questionNumber, questionText, choices, correct));
+        }
+        return result;
+    }
+
+    private static boolean hasLegacyChoiceLabel(String line, int option) {
+        return line.toLowerCase(java.util.Locale.ROOT).startsWith(LEGACY_CHOICE_LABELS[option]);
+    }
+
+    private static int parseCorrectChoice(String value, int questionNumber) throws IOException {
+        int correct;
+        try {
+            correct = Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            throw new IOException("Вопрос " + questionNumber
+                    + ": номер правильного ответа должен быть 1, 2 или 3.");
+        }
+        if (correct < 1 || correct > 3) {
+            throw new IOException("Вопрос " + questionNumber
+                    + ": номер правильного ответа должен быть 1, 2 или 3.");
+        }
+        return correct - 1;
     }
 }
 

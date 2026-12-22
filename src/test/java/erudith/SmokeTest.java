@@ -12,13 +12,41 @@ public final class SmokeTest {
     public static void main(String[] args) throws Exception {
         Path directory = Files.createTempDirectory("erudith-test-");
         try {
+            testEmbeddedLists(directory);
             testQuestionPacks(directory);
+            testLegacyQuestionSource();
             testEncryptedCollection(directory);
             testOldPlaintextIsNotImported(directory);
             testClosePassword();
             System.out.println("Smoke tests passed.");
         } finally {
             deleteTree(directory);
+        }
+    }
+
+    private static void testLegacyQuestionSource() throws Exception {
+        String source = "1. Which city?\nа) Alpha;\nб) Beta;\nв) Gamma.\n2\n\n";
+        List<Question> questions = QuestionPack.parseSource(source, 8);
+        check(questions.size() == 1, "legacy format should load its question");
+        check(questions.get(0).id == 9, "legacy question ids should preserve the provided offset");
+        check(questions.get(0).text.equals("Which city?"), "legacy question numbering should be removed");
+        check(questions.get(0).choices.equals(Arrays.asList("Alpha", "Beta", "Gamma")),
+                "legacy option labels and trailing punctuation should be removed");
+        check(questions.get(0).correctChoice == 1, "legacy correct answer should be converted to zero-based index");
+
+        boolean rejected = false;
+        try {
+            QuestionPack.parseSource("1. Which city?\nа) Alpha;\nв) Gamma;\nв) Delta.\n2\n", 0);
+        } catch (java.io.IOException expected) {
+            rejected = true;
+        }
+        check(rejected, "legacy options should require the expected labels in order");
+    }
+
+    private static void testEmbeddedLists(Path directory) throws Exception {
+        for (String name : Arrays.asList("class", "department", "school")) {
+            List<String> values = Main.readLines(directory.resolve("missing").resolve(name));
+            check(!values.isEmpty(), name + " list should load from the application resources");
         }
     }
 

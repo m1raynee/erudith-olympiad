@@ -49,15 +49,11 @@ trap cleanup EXIT
 for platform in windows-x64 windows-x86 linux-x64 linux-arm32 linux-aarch64; do
     package_name="erudith-test-$platform"
     package_dir="$STAGING/$package_name"
-    mkdir -p "$package_dir/app" "$package_dir/resources"
+    mkdir -p "$package_dir/app"
 
     cp "$TEST_JAR" "$package_dir/app/erudith-test.jar"
     cp -R "$ROOT/build/jre/$platform" "$package_dir/runtime"
-    cp "$ROOT/resources/class" \
-        "$ROOT/resources/department" \
-        "$ROOT/resources/questions.pack" \
-        "$ROOT/resources/school" \
-        "$package_dir/resources/"
+    cp "$ROOT/resources/questions.pack" "$package_dir/questions.pack"
     cp "$ROOT/packaging/run.bat" "$package_dir/run.bat"
     cp "$ROOT/packaging/run.vbs" "$package_dir/run.vbs"
     cp "$ROOT/packaging/run.sh" "$package_dir/run.sh"

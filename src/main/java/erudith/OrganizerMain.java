@@ -117,8 +117,8 @@ public final class OrganizerMain {
         status.setEditable(false);
         status.setLineWrap(true);
         status.setWrapStyleWord(true);
-        status.setText("Выберите UTF-8-файлы с вопросами. В каждом вопросе должны быть текст, "
-                + "три варианта ответа и номер правильного ответа (1–3).");
+        status.setText("Новый формат: текст, три варианта ответа и номер правильного ответа (1–3). "
+                + "Поддерживается старый формат .er с нумерацией вопросов и метками «а)», «б)», «в)».");
         constraints.gridx = 0;
         constraints.gridy = QUESTION_CATEGORIES.length;
         constraints.gridwidth = 3;
@@ -219,7 +219,7 @@ public final class OrganizerMain {
         chooser.setDialogTitle("Выберите файл вопросов");
         chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
         chooser.setCurrentDirectory(getProjectDirectory());
-        chooser.setFileFilter(new FileNameExtensionFilter("Текстовые файлы (*.txt)", "txt"));
+        chooser.setFileFilter(new FileNameExtensionFilter("Файлы вопросов (*.er, *.q)", "er", "q"));
         if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
             pathField.setText(chooser.getSelectedFile().getAbsolutePath());
         }
