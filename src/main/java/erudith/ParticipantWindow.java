@@ -2,8 +2,14 @@ package erudith;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.awt.font.LineBreakMeasurer;
+import java.awt.font.TextAttribute;
+import java.text.AttributedCharacterIterator;
+import java.text.AttributedString;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -12,7 +18,7 @@ import java.util.*;
 import java.util.List;
 
 final class ParticipantWindow {
-    private final Map<Category, List<Question>> questionSets;
+    private final QuestionPackData questionPack;
     private final DataStore store;
     private final List<String> schools;
     private final List<String> grades;
@@ -37,19 +43,19 @@ final class ParticipantWindow {
     private javax.swing.Timer timer;
     private JLabel timerLabel;
     private JLabel progressLabel;
-    private JLabel questionLabel;
+    private JTextArea questionText;
     private JRadioButton[] answerButtons;
     private ButtonGroup answerGroup;
+    private int questionContentWidth = -1;
     private char[] closePassword;
 
-    ParticipantWindow(Map<Category, List<Question>> questionSets, DataStore store, List<String> schools,
+    ParticipantWindow(QuestionPackData questionPack, DataStore store, List<String> schools,
             List<String> grades, String department, int minutes, char[] closePassword) {
-        this.questionSets = questionSets;
+        this.questionPack = questionPack;
         this.store = store;
         this.schools = new ArrayList<String>(schools);
         this.grades = new ArrayList<String>(grades);
         this.department = department;
-        this.grades.add(0, "");
         this.durationSeconds = minutes * 60;
         this.closePassword = Arrays.copyOf(closePassword, closePassword.length);
         Arrays.fill(closePassword, '\0');
@@ -60,8 +66,8 @@ final class ParticipantWindow {
                 requestClose();
             }
         });
-        frame.setSize(760, 540);
-        frame.setMinimumSize(new Dimension(620, 420));
+        frame.setSize(1520, 1080);
+        frame.setMinimumSize(new Dimension(1240, 840));
         frame.setLocationRelativeTo(null);
         root.add(createRegistrationPanel(), "registration");
         root.add(createQuestionPanel(), "question");
@@ -133,8 +139,7 @@ final class ParticipantWindow {
         int row = 0;
         addField(form, c, row++, "ФИО:", nameField);
         addField(form, c, row++, "Школа:", schoolBox);
-        addField(form, c, row++, "Подразделение:", new JLabel(department));
-        addField(form, c, row++, "Класс / курс:", gradeBox);
+        addField(form, c, row++, "Класс:", gradeBox);
         yearLabel = addField(form, c, row++, "Год рождения:", yearField);
         addField(form, c, row, "Руководитель:", leaderField);
         updateBirthYearVisibility();
@@ -149,7 +154,7 @@ final class ParticipantWindow {
         JPanel content = new JPanel();
         content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
         content.add(form);
-        content.add(Box.createVerticalStrut(8));
+        content.add(new JLabel("Место проведения: " + department));
         panel.add(content);
         return panel;
     }
@@ -172,24 +177,38 @@ final class ParticipantWindow {
         JPanel top = new JPanel(new BorderLayout());
         progressLabel = new JLabel();
         timerLabel = new JLabel();
-        timerLabel.setFont(timerLabel.getFont().deriveFont(Font.BOLD, 18f));
+        timerLabel.setFont(timerLabel.getFont().deriveFont(Font.BOLD, 18f * Main.FONT_SCALE));
         top.add(progressLabel, BorderLayout.WEST);
         top.add(timerLabel, BorderLayout.EAST);
         panel.add(top, BorderLayout.NORTH);
 
         JPanel center = new JPanel();
         center.setLayout(new BoxLayout(center, BoxLayout.Y_AXIS));
-        questionLabel = new JLabel();
-        questionLabel.setFont(questionLabel.getFont().deriveFont(Font.BOLD, 18f));
-        questionLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        questionLabel.setVerticalAlignment(SwingConstants.TOP);
+        questionText = new JTextArea();
+        questionText.setEditable(false);
+        questionText.setFocusable(false);
+        questionText.setOpaque(false);
+        questionText.setLineWrap(true);
+        questionText.setWrapStyleWord(true);
+        questionText.setBorder(null);
+        questionText.setMargin(new Insets(0, 0, 0, 0));
+        questionText.setFont(questionText.getFont().deriveFont(Font.BOLD, 18f * Main.FONT_SCALE));
+        questionText.setAlignmentX(Component.LEFT_ALIGNMENT);
+        center.addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent event) {
+                updateQuestionContentWidth();
+            }
+        });
         answerButtons = new JRadioButton[3];
         answerGroup = new ButtonGroup();
-        center.add(questionLabel);
+        center.add(questionText);
         center.add(Box.createVerticalStrut(24));
+        Icon radioButtonIcon = UIManager.getIcon("RadioButton.icon");
         for (int i = 0; i < answerButtons.length; i++) {
             answerButtons[i] = new JRadioButton();
-            answerButtons[i].setFont(answerButtons[i].getFont().deriveFont(16f));
+            answerButtons[i].setIcon(new ScaledIcon(radioButtonIcon, Main.FONT_SCALE));
+            answerButtons[i].setFont(answerButtons[i].getFont().deriveFont(16f * Main.FONT_SCALE));
             answerButtons[i].setAlignmentX(Component.LEFT_ALIGNMENT);
             answerGroup.add(answerButtons[i]);
             center.add(answerButtons[i]);
@@ -239,13 +258,13 @@ final class ParticipantWindow {
         String year = yearField.getText().trim();
         String leader = leaderField.getText().trim();
         if (name.isEmpty() || school.isEmpty() || grade.isEmpty() || leader.isEmpty()) {
-            Main.showError("Заполните ФИО, школу, класс / курс и руководителя.");
+            Main.showError("Заполните ФИО, школу, класс и руководителя.");
             return;
         }
         int birthYear = 0;
-        if ("Другое".equals(grade)) {
+        if (Category.requiresBirthYear(questionPack.categories, grade)) {
             if (year.isEmpty()) {
-                Main.showError("Для категории «Другое» укажите год рождения.");
+                Main.showError("Для выбора категории по возрасту укажите год рождения.");
                 return;
             }
             try {
@@ -258,8 +277,14 @@ final class ParticipantWindow {
                 return;
             }
         }
-        Category category = Category.forParticipant(grade, birthYear, Year.now().getValue());
-        List<Question> questions = questionSets.get(category);
+        final Category category;
+        try {
+            category = Category.forParticipant(questionPack.categories, grade, birthYear, Year.now().getValue());
+        } catch (IllegalArgumentException e) {
+            Main.showError(e.getMessage());
+            return;
+        }
+        List<Question> questions = questionPack.questionSets.get(category);
         if (questions == null || questions.isEmpty()) {
             Main.showError("В зашифрованном пакете нет вопросов для категории «" + category.label + "».");
             return;
@@ -291,10 +316,14 @@ final class ParticipantWindow {
             for (int i = 0; i < question.choices.size(); i++) {
                 options.add(new PresentedOption(question.choices.get(i), i));
             }
-            Collections.shuffle(options, random);
+            if (questionPack.shuffleAnswers) {
+                Collections.shuffle(options, random);
+            }
             presentation.add(new PresentedQuestion(question, options));
         }
-        Collections.shuffle(presentation, random);
+        if (questionPack.shuffleQuestions) {
+            Collections.shuffle(presentation, random);
+        }
         questionIndex = 0;
         score = 0;
         remainingSeconds = durationSeconds;
@@ -311,7 +340,7 @@ final class ParticipantWindow {
     }
 
     private void updateBirthYearVisibility() {
-        boolean visible = "Другое".equals(selectedValue(gradeBox));
+        boolean visible = Category.requiresBirthYear(questionPack.categories, selectedValue(gradeBox));
         yearField.setVisible(visible);
         yearLabel.setVisible(visible);
         if (!visible) {
@@ -325,12 +354,65 @@ final class ParticipantWindow {
     private void renderQuestion() {
         PresentedQuestion current = presentation.get(questionIndex);
         progressLabel.setText("Вопрос " + (questionIndex + 1) + " из " + presentation.size());
-        questionLabel.setText("<html><div style='width:640px'>" + escapeHtml(current.question.text) + "</div></html>");
-        for (int i = 0; i < answerButtons.length; i++) {
-            answerButtons[i].setText("<html><div style='width:620px'>" +
-                    escapeHtml(current.options.get(i).text) + "</div></html>");
-        }
+        questionText.setText(current.question.text);
+        questionContentWidth = -1;
+        updateQuestionContentWidth();
         answerGroup.clearSelection();
+    }
+
+    private void updateQuestionContentWidth() {
+        if (questionText == null || questionText.getParent() == null || presentation == null
+                || presentation.isEmpty()) {
+            return;
+        }
+        int width = questionText.getParent().getWidth();
+        if (width <= 0 || width == questionContentWidth) {
+            return;
+        }
+        questionContentWidth = width;
+        questionText.setSize(width, Short.MAX_VALUE);
+        int questionTextWidth = Math.max(1, width - questionText.getInsets().left - questionText.getInsets().right);
+        int lineCount = wrappedLineCount(questionText.getText(), questionTextWidth);
+        int textHeight = lineCount * questionText.getFontMetrics(questionText.getFont()).getHeight();
+        questionText.setPreferredSize(new Dimension(width, textHeight));
+        questionText.setMaximumSize(new Dimension(Integer.MAX_VALUE, textHeight));
+        for (int i = 0; i < answerButtons.length; i++) {
+            JRadioButton button = answerButtons[i];
+            int textWidth = Math.max(1, width - button.getIcon().getIconWidth() - button.getIconTextGap()
+                    - button.getInsets().left - button.getInsets().right
+                    - button.getFontMetrics(button.getFont()).charWidth('М'));
+            button.setText(wrappedHtml(presentation.get(questionIndex).options.get(i).text, textWidth));
+            button.setMaximumSize(new Dimension(Integer.MAX_VALUE, button.getPreferredSize().height));
+        }
+        questionText.getParent().revalidate();
+    }
+
+    private int wrappedLineCount(String text, int width) {
+        String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
+        String[] paragraphs = normalized.split("\n", -1);
+        int lines = 0;
+        for (String paragraph : paragraphs) {
+            if (paragraph.isEmpty()) {
+                lines++;
+                continue;
+            }
+            AttributedString attributed = new AttributedString(paragraph);
+            attributed.addAttribute(TextAttribute.FONT, questionText.getFont());
+            AttributedCharacterIterator iterator = attributed.getIterator();
+            LineBreakMeasurer measurer = new LineBreakMeasurer(iterator,
+                    questionText.getFontMetrics(questionText.getFont()).getFontRenderContext());
+            while (measurer.getPosition() < iterator.getEndIndex()) {
+                measurer.nextLayout(width);
+                lines++;
+            }
+        }
+        return Math.max(1, lines);
+    }
+
+    private static String wrappedHtml(String text, int width) {
+        String escapedText = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\r\n", "<br>").replace("\n", "<br>").replace("\r", "<br>");
+        return "<html><div style='width:" + Math.max(1, width) + "px'>" + escapedText + "</div></html>";
     }
 
     private void submitAnswer() {
@@ -400,10 +482,6 @@ final class ParticipantWindow {
         cards.show(root, "complete");
     }
 
-    private static String escapeHtml(String text) {
-        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-    }
-
     private static final class PresentedOption {
         final String text;
         final int originalIndex;
@@ -411,6 +489,38 @@ final class ParticipantWindow {
         PresentedOption(String text, int originalIndex) {
             this.text = text;
             this.originalIndex = originalIndex;
+        }
+    }
+
+    private static final class ScaledIcon implements Icon {
+        private final Icon delegate;
+        private final float scale;
+
+        private ScaledIcon(Icon delegate, float scale) {
+            this.delegate = delegate;
+            this.scale = scale;
+        }
+
+        @Override
+        public int getIconWidth() {
+            return Math.round(delegate.getIconWidth() * scale);
+        }
+
+        @Override
+        public int getIconHeight() {
+            return Math.round(delegate.getIconHeight() * scale);
+        }
+
+        @Override
+        public void paintIcon(Component component, Graphics graphics, int x, int y) {
+            Graphics2D scaledGraphics = (Graphics2D) graphics.create();
+            try {
+                scaledGraphics.translate(x, y + Math.round(scale));
+                scaledGraphics.scale(scale, scale);
+                delegate.paintIcon(component, scaledGraphics, 0, 0);
+            } finally {
+                scaledGraphics.dispose();
+            }
         }
     }
 

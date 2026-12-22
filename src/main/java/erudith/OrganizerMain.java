@@ -3,12 +3,11 @@ package erudith;
 import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Dialog;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Frame;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
 import java.io.File;
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -22,8 +21,6 @@ import java.util.List;
 import java.util.Map;
 
 public final class OrganizerMain {
-    private static final String[] QUESTION_CATEGORIES = { "Младшая", "Средняя", "Старшая" };
-
     private OrganizerMain() {
     }
 
@@ -43,8 +40,8 @@ public final class OrganizerMain {
                 if ("--validate-questions".equals(args[0]) && args.length == 4) {
                     Map<Category, Integer> counts = QuestionPackBuilder.validateSources(
                             Paths.get(args[1]), Paths.get(args[2]), Paths.get(args[3]));
-                    for (Category category : Category.values()) {
-                        System.out.println(category.label + " категория: " + counts.get(category) + " вопросов");
+                    for (Map.Entry<Category, Integer> count : counts.entrySet()) {
+                        System.out.println(count.getKey().label + " категория: " + count.getValue() + " вопросов");
                     }
                     return;
                 }
@@ -83,64 +80,74 @@ public final class OrganizerMain {
         tabs.addTab("Сбор результатов", resultsPanel);
 
         frame.add(tabs);
-        frame.setSize(760, 380);
+        frame.setSize(1080, 650);
         frame.setLocationRelativeTo(null);
         frame.setVisible(true);
     }
 
     private static JPanel createQuestionPanel() {
-        JPanel panel = new JPanel(new GridBagLayout());
+        JPanel panel = new JPanel(new BorderLayout(8, 8));
         panel.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
-        GridBagConstraints constraints = new GridBagConstraints();
-        constraints.insets = new Insets(5, 5, 5, 5);
-        constraints.fill = GridBagConstraints.HORIZONTAL;
+        final List<CategoryEditor> categoryEditors = new ArrayList<CategoryEditor>();
+        categoryEditors.add(new CategoryEditor("Младшая", "0-10", "1-4"));
+        categoryEditors.add(new CategoryEditor("Средняя", "11-14", "5-8"));
+        categoryEditors.add(new CategoryEditor("Старшая", "15+", "9-14"));
 
-        final JTextField[] sourceFields = new JTextField[QUESTION_CATEGORIES.length];
-        for (int i = 0; i < QUESTION_CATEGORIES.length; i++) {
-            final JTextField pathField = new JTextField();
-            sourceFields[i] = pathField;
-            constraints.gridx = 0;
-            constraints.gridy = i;
-            constraints.weightx = 0;
-            panel.add(new JLabel(QUESTION_CATEGORIES[i] + " категория:"), constraints);
-            constraints.gridx = 1;
-            constraints.weightx = 1;
-            panel.add(pathField, constraints);
-            constraints.gridx = 2;
-            constraints.weightx = 0;
-            JButton browseButton = new JButton("Обзор...");
-            browseButton.addActionListener(event -> chooseSourceFile(pathField));
-            panel.add(browseButton, constraints);
-        }
+        final JPanel rowsPanel = new JPanel();
+        rowsPanel.setLayout(new BoxLayout(rowsPanel, BoxLayout.Y_AXIS));
+        rebuildCategoryRows(rowsPanel, categoryEditors);
+        JScrollPane rowsScroll = new JScrollPane(rowsPanel);
+        rowsScroll.setBorder(BorderFactory.createTitledBorder("Категории и файлы вопросов"));
+
+        JButton addCategoryButton = new JButton("Добавить категорию");
+        addCategoryButton.addActionListener(event -> {
+            if (categoryEditors.size() >= 100) {
+                showError("В паке может быть не более 100 категорий.");
+                return;
+            }
+            categoryEditors.add(new CategoryEditor("Новая категория", "", ""));
+            rebuildCategoryRows(rowsPanel, categoryEditors);
+        });
+        JPanel instructions = new JPanel(new BorderLayout(8, 4));
+        instructions.add(new JLabel("<html>Возрастные диапазоны задаются включительно: 0-10, 11-14, 15+. "
+                + "Они не должны пересекаться или иметь пробелы между соседними диапазонами. Диапазоны классов "
+                + "1–14 нужно назначить ровно по одному разу. В диапазоне 12–14 зашиты курсы 1–3; "
+                + "в тестировании они показываются как курсы. «Другое» выбирается по возрасту.</html>"),
+                BorderLayout.CENTER);
+        instructions.add(addCategoryButton, BorderLayout.EAST);
+        panel.add(instructions, BorderLayout.NORTH);
+        panel.add(rowsScroll, BorderLayout.CENTER);
 
         final JTextArea status = new JTextArea(5, 50);
         status.setEditable(false);
         status.setLineWrap(true);
         status.setWrapStyleWord(true);
+        status.setRows(3);
         status.setText("Новый формат: текст, три варианта ответа и номер правильного ответа (1–3). "
                 + "Поддерживается старый формат .er с нумерацией вопросов и метками «а)», «б)», «в)».");
-        constraints.gridx = 0;
-        constraints.gridy = QUESTION_CATEGORIES.length;
-        constraints.gridwidth = 3;
-        constraints.weightx = 1;
-        constraints.weighty = 1;
-        constraints.fill = GridBagConstraints.BOTH;
-        panel.add(new JScrollPane(status), constraints);
 
         JButton validateButton = new JButton("Проверить вопросы");
         JButton encryptButton = new JButton("Зашифровать пакет...");
+        JCheckBox shuffleQuestions = new JCheckBox("Перемешивать вопросы", true);
+        JCheckBox shuffleAnswers = new JCheckBox("Перемешивать варианты ответов", true);
+        JPanel toggles = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        toggles.add(shuffleQuestions);
+        toggles.add(shuffleAnswers);
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         actions.add(validateButton);
         actions.add(encryptButton);
-        constraints.gridy = QUESTION_CATEGORIES.length + 1;
-        constraints.weighty = 0;
-        constraints.fill = GridBagConstraints.HORIZONTAL;
-        panel.add(actions, constraints);
+        JPanel controls = new JPanel(new BorderLayout());
+        controls.add(toggles, BorderLayout.WEST);
+        controls.add(actions, BorderLayout.EAST);
+        JPanel bottom = new JPanel(new BorderLayout(4, 4));
+        bottom.add(new JScrollPane(status), BorderLayout.CENTER);
+        bottom.add(controls, BorderLayout.SOUTH);
+        panel.add(bottom, BorderLayout.SOUTH);
 
         validateButton.addActionListener(event -> {
-            final Path[] sources;
+            final List<QuestionPackBuilder.CategorySource> sources;
             try {
-                sources = getQuestionSourcePaths(sourceFields);
+                sources = getCategorySources(categoryEditors);
             } catch (IOException | InvalidPathException e) {
                 showError(e.getMessage());
                 return;
@@ -150,7 +157,7 @@ public final class OrganizerMain {
             new SwingWorker<Map<Category, Integer>, Void>() {
                 @Override
                 protected Map<Category, Integer> doInBackground() throws Exception {
-                    return QuestionPackBuilder.validateSources(sources[0], sources[1], sources[2]);
+                    return QuestionPackBuilder.validateSources(sources);
                 }
 
                 @Override
@@ -167,9 +174,9 @@ public final class OrganizerMain {
         });
 
         encryptButton.addActionListener(event -> {
-            final Path[] sources;
+            final List<QuestionPackBuilder.CategorySource> sources;
             try {
-                sources = getQuestionSourcePaths(sourceFields);
+                sources = getCategorySources(categoryEditors);
             } catch (IOException | InvalidPathException e) {
                 showError(e.getMessage());
                 return;
@@ -184,12 +191,14 @@ public final class OrganizerMain {
             }
             setQuestionActionsEnabled(validateButton, encryptButton, false);
             status.setText("Проверка вопросов и создание зашифрованного пакета...");
+            final boolean shouldShuffleQuestions = shuffleQuestions.isSelected();
+            final boolean shouldShuffleAnswers = shuffleAnswers.isSelected();
             new SwingWorker<Map<Category, Integer>, Void>() {
                 @Override
                 protected Map<Category, Integer> doInBackground() throws Exception {
-                    Map<Category, Integer> counts = QuestionPackBuilder.validateSources(sources[0], sources[1],
-                            sources[2]);
-                    QuestionPackBuilder.encrypt(sources[0], sources[1], sources[2], target, password);
+                    Map<Category, Integer> counts = QuestionPackBuilder.validateSources(sources);
+                    QuestionPackBuilder.encrypt(sources, target, shouldShuffleQuestions, shouldShuffleAnswers,
+                            password);
                     return counts;
                 }
 
@@ -212,6 +221,131 @@ public final class OrganizerMain {
             }.execute();
         });
         return panel;
+    }
+
+    private static void rebuildCategoryRows(JPanel rowsPanel, List<CategoryEditor> editors) {
+        rowsPanel.removeAll();
+        for (final CategoryEditor editor : editors) {
+            JPanel row = editor.createPanel(new Runnable() {
+                @Override
+                public void run() {
+                    if (editors.size() == 1) {
+                        showError("В паке должна остаться хотя бы одна категория.");
+                        return;
+                    }
+                    editors.remove(editor);
+                    rebuildCategoryRows(rowsPanel, editors);
+                }
+            });
+            row.setAlignmentX(JPanel.LEFT_ALIGNMENT);
+            rowsPanel.add(row);
+        }
+        rowsPanel.add(Box.createVerticalGlue());
+        rowsPanel.revalidate();
+        rowsPanel.repaint();
+    }
+
+    private static List<QuestionPackBuilder.CategorySource> getCategorySources(List<CategoryEditor> editors)
+            throws IOException {
+        List<QuestionPackBuilder.CategorySource> sources = new ArrayList<QuestionPackBuilder.CategorySource>(
+                editors.size());
+        List<Category> categories = new ArrayList<Category>(editors.size());
+        for (CategoryEditor editor : editors) {
+            String name = editor.nameField.getText().trim();
+            int[] ages = parseAgeRange(editor.ageRangeField.getText(), name);
+            int[] grades = parseOptionalRange(editor.gradeRangeField.getText(), "классов", name);
+            String source = editor.sourceField.getText().trim();
+            if (source.isEmpty()) {
+                throw new IOException("Выберите файл вопросов для категории «" + name + "».");
+            }
+            Category category = new Category(name, ages[0], ages[1], grades[0], grades[1]);
+            categories.add(category);
+            sources.add(new QuestionPackBuilder.CategorySource(category, Paths.get(source)));
+        }
+        Category.validateDefinitions(categories);
+        return sources;
+    }
+
+    private static int[] parseAgeRange(String value, String categoryName) throws IOException {
+        String range = value.trim();
+        if (range.endsWith("+")) {
+            int minimum = parseRangeNumber(range.substring(0, range.length() - 1).trim(),
+                    "минимальный возраст", categoryName);
+            return new int[] { minimum, Integer.MAX_VALUE };
+        }
+        return parseRange(range, "возраст", categoryName);
+    }
+
+    private static int[] parseOptionalRange(String value, String type, String categoryName) throws IOException {
+        String range = value.trim();
+        return range.isEmpty() ? new int[] { 0, 0 } : parseRange(range, type, categoryName);
+    }
+
+    private static int[] parseRange(String value, String type, String categoryName) throws IOException {
+        int separator = value.indexOf('-');
+        if (separator <= 0 || separator != value.lastIndexOf('-') || separator == value.length() - 1) {
+            throw new IOException("Укажите диапазон " + type + " категории «" + categoryName
+                    + "» в формате «от-до».");
+        }
+        int minimum = parseRangeNumber(value.substring(0, separator).trim(), "начало диапазона", categoryName);
+        int maximum = parseRangeNumber(value.substring(separator + 1).trim(), "конец диапазона", categoryName);
+        return new int[] { minimum, maximum };
+    }
+
+    private static int parseRangeNumber(String value, String description, String categoryName) throws IOException {
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            throw new IOException("Некорректное значение («" + description + "») в категории «" + categoryName
+                    + "».");
+        }
+    }
+
+    private static final class CategoryEditor {
+        private final JTextField nameField;
+        private final JTextField ageRangeField;
+        private final JTextField gradeRangeField;
+        private final JTextField sourceField;
+
+        private CategoryEditor(String name, String ageRange, String gradeRange) {
+            nameField = new JTextField(name, 12);
+            ageRangeField = new JTextField(ageRange, 8);
+            gradeRangeField = new JTextField(gradeRange, 6);
+            sourceField = new JTextField(32);
+        }
+
+        private JPanel createPanel(Runnable removeAction) {
+            JPanel panel = new JPanel(new BorderLayout(6, 4));
+            panel.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createEtchedBorder(), BorderFactory.createEmptyBorder(5, 6, 5, 6)));
+
+            JPanel fields = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+            fields.add(new JLabel("Название"));
+            fields.add(nameField);
+            fields.add(new JLabel("Возраст"));
+            fields.add(ageRangeField);
+            ageRangeField.setToolTipText("Включительный диапазон: 0-10 или 15+");
+            fields.add(new JLabel("Классы"));
+            fields.add(gradeRangeField);
+            gradeRangeField.setToolTipText("Диапазон от 1 до 14, например 1-4; пусто, если не используется");
+            panel.add(fields, BorderLayout.NORTH);
+
+            JPanel source = new JPanel(new BorderLayout(6, 0));
+            source.add(new JLabel("Файл вопросов"), BorderLayout.WEST);
+            source.add(sourceField, BorderLayout.CENTER);
+            JButton browseButton = new JButton("Обзор...");
+            browseButton.addActionListener(event -> chooseSourceFile(sourceField));
+            JButton removeButton = new JButton("Удалить");
+            removeButton.addActionListener(event -> removeAction.run());
+            JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+            actions.add(browseButton);
+            actions.add(removeButton);
+            source.add(actions, BorderLayout.EAST);
+            panel.add(source, BorderLayout.CENTER);
+            panel.setAlignmentX(Component.LEFT_ALIGNMENT);
+            panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, panel.getPreferredSize().height));
+            return panel;
+        }
     }
 
     private static void chooseSourceFile(JTextField pathField) {
@@ -245,18 +379,6 @@ public final class OrganizerMain {
         }
     }
 
-    private static Path[] getQuestionSourcePaths(JTextField[] sourceFields) throws IOException {
-        Path[] sources = new Path[sourceFields.length];
-        for (int i = 0; i < sourceFields.length; i++) {
-            String value = sourceFields[i].getText().trim();
-            if (value.isEmpty()) {
-                throw new IOException("Выберите файл для категории «" + QUESTION_CATEGORIES[i] + "».");
-            }
-            sources[i] = Paths.get(value);
-        }
-        return sources;
-    }
-
     private static Path choosePackTarget() {
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle("Сохранить зашифрованный пакет вопросов");
@@ -278,9 +400,9 @@ public final class OrganizerMain {
 
     private static String formatQuestionCounts(Map<Category, Integer> counts) {
         StringBuilder result = new StringBuilder("Проверка пройдена:\n");
-        for (Category category : Category.values()) {
-            result.append(category.label).append(" категория: ")
-                    .append(counts.get(category)).append(" вопросов\n");
+        for (Map.Entry<Category, Integer> count : counts.entrySet()) {
+            result.append(count.getKey().label).append(" категория: ")
+                    .append(count.getValue()).append(" вопросов\n");
         }
         return result.toString().trim();
     }

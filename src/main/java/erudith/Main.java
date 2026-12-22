@@ -1,6 +1,8 @@
 package erudith;
 
 import javax.swing.*;
+
+import java.awt.Font;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -9,41 +11,52 @@ import java.nio.file.*;
 import java.util.*;
 
 public final class Main {
+    static final float FONT_SCALE = 2.0f;
+
     private Main() {
     }
 
     public static void main(String[] args) {
         try {
             final Options options = Options.parse(args);
+
+            UIDefaults defaults = UIManager.getDefaults();
+            for (Object key : defaults.keySet()) {
+                Object value = defaults.get(key);
+                if (value instanceof Font) {
+                    Font font = (Font) value;
+                    defaults.put(key, font.deriveFont(font.getSize2D() * FONT_SCALE));
+                }
+            }
             SwingUtilities.invokeLater(new Runnable() {
                 @Override
                 public void run() {
+                    char[] password = null;
                     try {
                         List<String> departments = readLines(Paths.get("resources", "department"));
+                        password = requestPassword("Пароль пакета вопросов и результатов");
                         String department = requestDepartment(departments);
                         if (department == null) {
                             return;
                         }
-                        char[] password = requestPassword("Пароль пакета вопросов и результатов");
-                        try {
-                            char[] closePassword = password.clone();
-                            Map<Category, List<Question>> questions = QuestionPack.decrypt(options.questions,
-                                    password.clone());
-                            DataStore store = new DataStore(options.data, password);
-                            List<String> schools = readLines(Paths.get("resources", "school"));
-                            for (String customSchool : readOptionalLines(Paths.get("resources", "school.custom"))) {
-                                if (!schools.contains(customSchool)) {
-                                    schools.add(customSchool);
-                                }
+                        char[] closePassword = password.clone();
+                        QuestionPackData questions = QuestionPack.decrypt(options.questions, password.clone());
+                        DataStore store = new DataStore(options.data, password);
+                        List<String> schools = readLines(Paths.get("resources", "school"));
+                        for (String customSchool : readOptionalLines(Paths.get("resources", "school.custom"))) {
+                            if (!schools.contains(customSchool)) {
+                                schools.add(customSchool);
                             }
-                            new ParticipantWindow(questions, store, schools,
-                                    readLines(Paths.get("resources", "class")),
-                                    department, options.minutes, closePassword).show();
-                        } finally {
-                            Arrays.fill(password, '\0');
                         }
+                        new ParticipantWindow(questions, store, schools,
+                                gradeOptions(),
+                                department, options.minutes, closePassword).show();
                     } catch (Exception e) {
                         showError(e.getMessage());
+                    } finally {
+                        if (password != null) {
+                            Arrays.fill(password, '\0');
+                        }
                     }
                 }
             });
@@ -101,6 +114,18 @@ public final class Main {
         if (!value.isEmpty() && !values.contains(value)) {
             values.add(value);
         }
+    }
+
+    static List<String> gradeOptions() {
+        List<String> grades = new ArrayList<String>();
+        for (int grade = 1; grade <= 11; grade++) {
+            grades.add(Integer.toString(grade));
+        }
+        grades.add("1 курс");
+        grades.add("2 курс");
+        grades.add("3 курс");
+        grades.add("Другое");
+        return grades;
     }
 
     private static List<String> readOptionalLines(Path path) throws IOException {

@@ -14,7 +14,6 @@ command -v jar >/dev/null 2>&1 || {
 }
 
 for file in \
-    resources/class \
     resources/department \
     resources/questions.pack \
     resources/school \

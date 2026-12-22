@@ -15,7 +15,8 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Arrays;
-import java.util.EnumMap;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -24,18 +25,24 @@ final class QuestionPackBuilder {
     private static final int SALT_SIZE = 16;
     private static final int NONCE_SIZE = 12;
     private static final int ITERATIONS = 150000;
-    private static final int PAYLOAD_VERSION = 1;
+    private static final int PAYLOAD_VERSION = 4;
 
     private QuestionPackBuilder() {
     }
 
     static void encrypt(Path junior, Path middle, Path senior, Path target, char[] password) throws Exception {
+        List<CategorySource> sources = new ArrayList<CategorySource>();
+        List<Category> categories = Category.legacyCategories();
+        sources.add(new CategorySource(categories.get(0), junior));
+        sources.add(new CategorySource(categories.get(1), middle));
+        sources.add(new CategorySource(categories.get(2), senior));
+        encrypt(sources, target, true, true, password);
+    }
+
+    static void encrypt(List<CategorySource> sources, Path target, boolean shuffleQuestions, boolean shuffleAnswers,
+            char[] password) throws Exception {
         try {
-            EnumMap<Category, Path> sourceFiles = new EnumMap<Category, Path>(Category.class);
-            sourceFiles.put(Category.JUNIOR, junior);
-            sourceFiles.put(Category.MIDDLE, middle);
-            sourceFiles.put(Category.SENIOR, senior);
-            byte[] plaintext = serializeSources(sourceFiles);
+            byte[] plaintext = serializeSources(sources, shuffleQuestions, shuffleAnswers);
 
             byte[] salt = new byte[SALT_SIZE];
             byte[] nonce = new byte[NONCE_SIZE];
@@ -56,30 +63,51 @@ final class QuestionPackBuilder {
     }
 
     static Map<Category, Integer> validateSources(Path junior, Path middle, Path senior) throws IOException {
-        EnumMap<Category, Path> sources = new EnumMap<Category, Path>(Category.class);
-        sources.put(Category.JUNIOR, junior);
-        sources.put(Category.MIDDLE, middle);
-        sources.put(Category.SENIOR, senior);
-        EnumMap<Category, Integer> counts = new EnumMap<Category, Integer>(Category.class);
+        List<CategorySource> sources = new ArrayList<CategorySource>();
+        List<Category> categories = Category.legacyCategories();
+        sources.add(new CategorySource(categories.get(0), junior));
+        sources.add(new CategorySource(categories.get(1), middle));
+        sources.add(new CategorySource(categories.get(2), senior));
+        return validateSources(sources);
+    }
+
+    static Map<Category, Integer> validateSources(List<CategorySource> sources) throws IOException {
+        List<Category> categories = categoriesFrom(sources);
+        Category.validateDefinitions(categories);
+        Map<Category, Integer> counts = new LinkedHashMap<Category, Integer>();
         int offset = 0;
-        for (Category category : Category.values()) {
-            List<Question> questions = parseFile(sources.get(category), offset);
+        for (CategorySource source : sources) {
+            List<Question> questions = parseFile(source.path, offset);
             if (questions.isEmpty()) {
-                throw new IOException("Набор «" + category.label + "» не может быть пустым.");
+                throw new IOException("Набор «" + source.category.label + "» не может быть пустым.");
             }
-            counts.put(category, questions.size());
+            counts.put(source.category, questions.size());
             offset += questions.size();
         }
         return counts;
     }
 
-    private static byte[] serializeSources(Map<Category, Path> sources) throws IOException {
+    private static byte[] serializeSources(List<CategorySource> sources, boolean shuffleQuestions,
+            boolean shuffleAnswers) throws IOException {
+        validateSources(sources);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream output = new DataOutputStream(bytes);
         output.writeInt(PAYLOAD_VERSION);
+        output.writeBoolean(shuffleQuestions);
+        output.writeBoolean(shuffleAnswers);
+        output.writeInt(sources.size());
         int offset = 0;
-        for (Category category : Category.values()) {
-            List<Question> questions = parseFile(sources.get(category), offset);
+        for (CategorySource source : sources) {
+            Category category = source.category;
+            writeString(output, category.label);
+            output.writeInt(category.minimumAge);
+            output.writeInt(category.maximumAge);
+            output.writeInt(category.gradeRanges.size());
+            for (GradeRange range : category.gradeRanges) {
+                output.writeInt(range.minimum);
+                output.writeInt(range.maximum);
+            }
+            List<Question> questions = parseFile(source.path, offset);
             if (questions.isEmpty()) {
                 throw new IOException("Набор «" + category.label + "» не может быть пустым.");
             }
@@ -97,6 +125,17 @@ final class QuestionPackBuilder {
         return bytes.toByteArray();
     }
 
+    private static List<Category> categoriesFrom(List<CategorySource> sources) throws IOException {
+        List<Category> categories = new ArrayList<Category>(sources.size());
+        for (CategorySource source : sources) {
+            if (source == null || source.category == null || source.path == null) {
+                throw new IOException("Для каждой категории укажите набор вопросов.");
+            }
+            categories.add(source.category);
+        }
+        return categories;
+    }
+
     private static List<Question> parseFile(Path path, int offset) throws IOException {
         return QuestionPack.parseSource(new String(Files.readAllBytes(path), StandardCharsets.UTF_8), offset);
     }
@@ -105,6 +144,16 @@ final class QuestionPackBuilder {
         byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
         output.writeInt(bytes.length);
         output.write(bytes);
+    }
+
+    static final class CategorySource {
+        final Category category;
+        final Path path;
+
+        CategorySource(Category category, Path path) {
+            this.category = category;
+            this.path = path;
+        }
     }
 
     private static byte[] crypt(byte[] input, char[] password, byte[] salt, byte[] nonce)

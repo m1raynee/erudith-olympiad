@@ -1,5 +1,7 @@
 package erudith;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,6 +16,10 @@ public final class SmokeTest {
         try {
             testEmbeddedLists(directory);
             testQuestionPacks(directory);
+            testCustomPackConfiguration(directory);
+            testVersionOnePackCompatibility();
+            testVersionTwoPackCompatibility();
+            testVersionThreePackCompatibility();
             testLegacyQuestionSource();
             testEncryptedCollection(directory);
             testOldPlaintextIsNotImported(directory);
@@ -44,10 +50,16 @@ public final class SmokeTest {
     }
 
     private static void testEmbeddedLists(Path directory) throws Exception {
-        for (String name : Arrays.asList("class", "department", "school")) {
+        for (String name : Arrays.asList("department", "school")) {
             List<String> values = Main.readLines(directory.resolve("missing").resolve(name));
             check(!values.isEmpty(), name + " list should load from the application resources");
         }
+        List<String> expectedGrades = new java.util.ArrayList<String>();
+        for (int grade = 1; grade <= 11; grade++) {
+            expectedGrades.add(Integer.toString(grade));
+        }
+        expectedGrades.addAll(Arrays.asList("1 курс", "2 курс", "3 курс", "Другое"));
+        check(Main.gradeOptions().equals(expectedGrades), "class and course selections should be hardcoded");
     }
 
     private static void testClosePassword() {
@@ -68,8 +80,8 @@ public final class SmokeTest {
         writeQuestions(senior, "Senior question");
         QuestionPackBuilder.encrypt(junior, middle, senior, encrypted, "test-passphrase".toCharArray());
 
-        Map<Category, List<Question>> questionSets =
-                QuestionPack.decrypt(encrypted, "test-passphrase".toCharArray());
+        QuestionPackData pack = QuestionPack.decrypt(encrypted, "test-passphrase".toCharArray());
+        Map<Category, List<Question>> questionSets = pack.questionSets;
         check(questionSets.get(Category.JUNIOR).size() == 1, "junior questions should load");
         check(questionSets.get(Category.MIDDLE).size() == 1, "middle questions should load");
         check(questionSets.get(Category.SENIOR).size() == 1, "senior questions should load");
@@ -85,8 +97,12 @@ public final class SmokeTest {
                 "grade 5 should select middle questions");
         check(Category.forParticipant("9", 2016, 2026) == Category.SENIOR,
                 "grade 9 should select senior questions");
-        check(Category.forParticipant("2 курс", 2016, 2026) == Category.SENIOR,
-                "college courses should select senior questions");
+        check(!Category.requiresBirthYear(Category.legacyCategories(), "2 курс"),
+                "course selections should use their mapped class numbers");
+        check(Category.forParticipant("2 курс", 0, 2026) == Category.SENIOR,
+                "course selections should map to class numbers 12 through 14");
+        check(Category.requiresBirthYear(Category.legacyCategories(), "15"),
+                "class number 15 should not be supported");
         check(Category.forParticipant("", 2016, 2026) == Category.JUNIOR,
                 "birth year should be used when class is empty");
         check(Category.forParticipant("Другое", 2015, 2026) == Category.MIDDLE,
@@ -103,6 +119,134 @@ public final class SmokeTest {
             rejected = true;
         }
         check(rejected, "wrong question-pack password should be rejected");
+    }
+
+    private static void testCustomPackConfiguration(Path directory) throws Exception {
+        Path first = directory.resolve("custom-first.txt");
+        Path second = directory.resolve("custom-second.txt");
+        Path encrypted = directory.resolve("custom.pack");
+        writeQuestions(first, "First custom question");
+        writeQuestions(second, "Second custom question");
+
+        Category younger = new Category("Юные", 0, 10, 1, 4);
+        Category older = new Category("Взрослые", 11, Integer.MAX_VALUE, 5, 14);
+        List<QuestionPackBuilder.CategorySource> sources = Arrays.asList(
+                new QuestionPackBuilder.CategorySource(younger, first),
+                new QuestionPackBuilder.CategorySource(older, second));
+        QuestionPackBuilder.encrypt(sources, encrypted, false, true, "custom-pass".toCharArray());
+
+        QuestionPackData pack = QuestionPack.decrypt(encrypted, "custom-pass".toCharArray());
+        check(pack.categories.size() == 2, "custom pack should preserve its configured categories");
+        check(!pack.shuffleQuestions && pack.shuffleAnswers,
+                "custom pack should preserve both independent shuffle settings");
+        check(Category.forParticipant(pack.categories, "4", 0, 2026).equals(younger),
+                "class ranges should select the configured category");
+        check(!Category.requiresBirthYear(pack.categories, "2 курс"),
+                "custom packs should route course labels through classes 12-14");
+        check(Category.forParticipant(pack.categories, "2 курс", 0, 2026).equals(older),
+                "course labels should use the configured numeric class range");
+        check(Category.forParticipant(pack.categories, "Другое", 2016, 2026).equals(younger),
+                "inclusive age-range upper bounds should select the expected category");
+        check(Category.forParticipant(pack.categories, "Другое", 2015, 2026).equals(older),
+                "inclusive age-range lower bounds should select the expected category");
+
+        boolean gapRejected = false;
+        try {
+            Category.validateDefinitions(Arrays.asList(younger,
+                    new Category("Взрослые", 12, Integer.MAX_VALUE, 5, 14)));
+        } catch (java.io.IOException expected) {
+            gapRejected = true;
+        }
+        check(gapRejected, "age ranges with gaps should be rejected");
+    }
+
+    private static void testVersionOnePackCompatibility() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream output = new DataOutputStream(bytes);
+        output.writeInt(1);
+        for (Category category : Category.legacyCategories()) {
+            output.writeInt(1);
+            writePackString(output, category.label + " question");
+            writePackString(output, "First");
+            writePackString(output, "Second");
+            writePackString(output, "Third");
+            output.writeInt(1);
+        }
+        output.flush();
+
+        QuestionPackData pack = QuestionPack.deserialize(bytes.toByteArray());
+        check(pack.categories.size() == 3, "version-one packs should retain their three standard categories");
+        check(pack.shuffleQuestions && pack.shuffleAnswers,
+                "version-one packs should preserve the original always-shuffle behavior");
+        check(pack.questionSets.get(Category.MIDDLE).get(0).correctChoice == 1,
+                "version-one question data should remain readable");
+    }
+
+    private static void testVersionTwoPackCompatibility() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream output = new DataOutputStream(bytes);
+        output.writeInt(2);
+        output.writeBoolean(true);
+        output.writeBoolean(true);
+        List<Category> categories = Category.legacyCategories();
+        output.writeInt(categories.size());
+        int[][] oldGradeRanges = { { 1, 4 }, { 5, 8 }, { 9, 11 } };
+        for (int i = 0; i < categories.size(); i++) {
+            Category category = categories.get(i);
+            writePackString(output, category.label);
+            output.writeInt(category.minimumAge);
+            output.writeInt(category.maximumAge);
+            output.writeInt(oldGradeRanges[i][0]);
+            output.writeInt(oldGradeRanges[i][1]);
+            output.writeInt(i == 2 ? 1 : 0);
+            output.writeInt(i == 2 ? 3 : 0);
+            output.writeInt(1);
+            writePackString(output, category.label + " question");
+            writePackString(output, "First");
+            writePackString(output, "Second");
+            writePackString(output, "Third");
+            output.writeInt(1);
+        }
+        output.flush();
+
+        QuestionPackData pack = QuestionPack.deserialize(bytes.toByteArray());
+        check(pack.categories.size() == 3, "version-two packs should remain readable");
+        check(!Category.requiresBirthYear(pack.categories, "2 курс"),
+                "version-two course ranges should migrate to class numbers");
+        check(Category.forParticipant(pack.categories, "3 курс", 0, 2026).label.equals(Category.SENIOR.label),
+                "legacy course mappings should retain their category after migration");
+    }
+
+    private static void testVersionThreePackCompatibility() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream output = new DataOutputStream(bytes);
+        output.writeInt(3);
+        output.writeBoolean(true);
+        output.writeBoolean(true);
+        List<Category> categories = Category.legacyCategories();
+        int[][] oldGradeRanges = { { 1, 4 }, { 5, 8 }, { 9, 11 } };
+        output.writeInt(categories.size());
+        for (int i = 0; i < categories.size(); i++) {
+            Category category = categories.get(i);
+            writePackString(output, category.label);
+            output.writeInt(category.minimumAge);
+            output.writeInt(category.maximumAge);
+            output.writeInt(oldGradeRanges[i][0]);
+            output.writeInt(oldGradeRanges[i][1]);
+            output.writeInt(1);
+            writePackString(output, category.label + " question");
+            writePackString(output, "First");
+            writePackString(output, "Second");
+            writePackString(output, "Third");
+            output.writeInt(1);
+        }
+        output.flush();
+
+        QuestionPackData pack = QuestionPack.deserialize(bytes.toByteArray());
+        check(!Category.requiresBirthYear(pack.categories, "1 курс"),
+                "version-three packs should migrate to support course class numbers");
+        check(Category.forParticipant(pack.categories, "1 курс", 0, 2026).label.equals(Category.SENIOR.label),
+                "version-three courses should map to the last school-grade category");
     }
 
     private static void testEncryptedCollection(Path directory) throws Exception {
@@ -189,6 +333,12 @@ public final class SmokeTest {
     private static void writeQuestions(Path path, String question) throws Exception {
         String source = question + "\nFirst\nSecond\nThird\n2\n";
         Files.write(path, source.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void writePackString(DataOutputStream output, String value) throws Exception {
+        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+        output.writeInt(bytes.length);
+        output.write(bytes);
     }
 
     private static void deleteTree(Path directory) throws Exception {
