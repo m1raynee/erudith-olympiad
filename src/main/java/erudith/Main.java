@@ -51,13 +51,11 @@ public final class Main {
     }
 
     private static char[] requestPassword(String title) {
-        JPasswordField field = new JPasswordField();
-        int result = JOptionPane.showConfirmDialog(null, field, title,
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (result != JOptionPane.OK_OPTION) {
+        char[] password = PasswordDialog.requestPassword(title);
+        if (password == null) {
             throw new IllegalStateException("Ввод пароля отменен.");
         }
-        return field.getPassword();
+        return password;
     }
 
     private static String requestDepartment(List<String> departments) throws IOException {
