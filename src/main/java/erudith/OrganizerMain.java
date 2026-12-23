@@ -474,7 +474,7 @@ public final class OrganizerMain {
                 try {
                     get();
                     JOptionPane.showMessageDialog(null,
-                            "Экспорт завершен. Созданы summary.csv, participants.csv, answers.csv и "
+                            "Экспорт завершен. Созданы participants.csv, answers.csv и "
                                     + "completions.csv.\nCSV-файлы не зашифрованы — храните их в защищенном месте.",
                             "Готово", JOptionPane.INFORMATION_MESSAGE);
                 } catch (Exception e) {
@@ -490,7 +490,7 @@ public final class OrganizerMain {
     }
 
     private static boolean containsExportFiles(Path directory) {
-        for (String filename : new String[] { "summary.csv", "participants.csv", "answers.csv", "completions.csv" }) {
+        for (String filename : new String[] { "participants.csv", "answers.csv", "completions.csv" }) {
             if (Files.exists(directory.resolve(filename))) {
                 return true;
             }

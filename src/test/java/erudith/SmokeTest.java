@@ -255,23 +255,25 @@ public final class SmokeTest {
         DataStore firstStore = new DataStore(firstDirectory, "test-passphrase".toCharArray());
         DataStore secondStore = new DataStore(secondDirectory, "test-passphrase".toCharArray());
         Participant first = new Participant("Фамилия, Имя", "Школа", "5", "2015", "Руководитель",
-                "Подразделение 1");
+                "Подразделение 1", "Средняя");
         Participant second = new Participant("Другой участник", "Другая школа", "9", "", "Другой руководитель",
-                "Подразделение 2");
+                "Подразделение 2", "Старшая");
         Question question = new Question(10, "Question", Arrays.asList("First", "Second", "Third"), 1);
         firstStore.register(first);
-        firstStore.saveAnswer(first, question, "First, option", false, 4);
+        firstStore.saveAnswer(first, question, 2, 4);
         firstStore.complete(first, 0, 1, false);
         secondStore.register(second);
-        secondStore.saveAnswer(second, question, "Second", true, 6);
+        secondStore.saveAnswer(second, question, 3, 6);
         secondStore.complete(second, 1, 1, true);
 
         ResultReader reader = new ResultReader(firstDirectory.resolve("results.enc"), "test-passphrase".toCharArray());
         List<List<String>> participants = reader.read("participants.csv");
         check(participants.get(1).get(2).equals("Фамилия, Имя"), "participant CSV fields should round-trip");
         check(participants.get(1).get(7).equals("Подразделение 1"), "department should be saved");
-        check(reader.read("answers.csv").get(1).get(2).equals("First, option"),
-                "answer CSV fields containing commas should round-trip");
+        check(participants.get(1).get(8).equals("Средняя"), "participant category should be saved");
+        check(reader.read("answers.csv").get(1).get(2).equals("2"), "selected answer number should be saved");
+        check(reader.read("completions.csv").get(1).get(3).equals("1"),
+                "completion should store the number of answered questions");
 
         boolean resultPasswordRejected = false;
         try {
@@ -294,26 +296,29 @@ public final class SmokeTest {
         Path exportDirectory = directory.resolve("merged-csv");
         ResultsCollector.export(Arrays.asList(firstDirectory.resolve("results.enc"),
                 secondDirectory.resolve("results.enc")), "test-passphrase".toCharArray(), exportDirectory);
-        List<String> summary = Files.readAllLines(exportDirectory.resolve("summary.csv"), StandardCharsets.UTF_8);
         List<String> answerRows = Files.readAllLines(exportDirectory.resolve("answers.csv"), StandardCharsets.UTF_8);
         List<String> participantRows = Files.readAllLines(exportDirectory.resolve("participants.csv"),
                 StandardCharsets.UTF_8);
         List<String> completionRows = Files.readAllLines(exportDirectory.resolve("completions.csv"),
                 StandardCharsets.UTF_8);
-        check(summary.size() == 3, "summary should contain both participants");
-        check(summary.get(1).contains("\"Подразделение 1\"")
-                        && summary.get(2).contains("\"Подразделение 2\""),
-                "summary should retain department values");
+        check(!Files.exists(exportDirectory.resolve("summary.csv")), "summary should not be exported");
         check(participantRows.size() == 3 && answerRows.size() == 3 && completionRows.size() == 3,
                 "all detailed exports should contain the merged rows");
-        check(answerRows.get(1).contains("\"Подразделение 1\"")
-                        && answerRows.get(2).contains("\"Подразделение 2\""),
-                "answers should be associated with the right department");
-        check(Files.readAllLines(exportDirectory.resolve("answers.csv"), StandardCharsets.UTF_8).get(1)
-                        .contains("\"false\""),
-                "answer correctness should be exported");
+        check(participantRows.get(0).equals("\"source_file\",\"participant_id\",\"started_at\",\"full_name\","
+                        + "\"school\",\"class\",\"birth_year\",\"leader\",\"department\",\"category\""),
+                "participants should include source, department, and category");
+        check(answerRows.get(0).equals("\"participant_id\",\"question_id\",\"selected_answer\","
+                        + "\"answered_at\",\"elapsed_seconds\""),
+                "answers should omit source, department, and correctness");
+        check(answerRows.get(1).contains("\"2\"") && answerRows.get(2).contains("\"3\""),
+                "answers should export selected option numbers");
+        check(completionRows.get(0).equals("\"participant_id\",\"completed_at\",\"correct_answers\","
+                        + "\"answered_questions\",\"timed_out\""),
+                "completions should name the answered question count");
         check(completionRows.get(1).contains("\"0\"") && completionRows.get(2).contains("\"1\""),
                 "completion scores should be exported");
+        check(completionRows.get(2).contains("\"1\"") && completionRows.get(2).contains("\"true\""),
+                "timed-out completion should retain its answered question count");
     }
 
     private static void testOldPlaintextIsNotImported(Path directory) throws Exception {

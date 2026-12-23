@@ -162,14 +162,15 @@ final class ResultReader {
     private static String[] headerFor(String filename) {
         if ("participants.csv".equals(filename)) {
             return new String[] { "participant_id", "started_at", "full_name", "school", "class", "birth_year",
-                    "leader", "department" };
+                    "leader", "department", "category" };
         }
         if ("answers.csv".equals(filename)) {
-            return new String[] { "participant_id", "question_id", "selected_answer", "correct", "answered_at",
+            return new String[] { "participant_id", "question_id", "selected_answer", "answered_at",
                     "elapsed_seconds" };
         }
         if ("completions.csv".equals(filename)) {
-            return new String[] { "participant_id", "completed_at", "correct_answers", "total_questions", "timed_out" };
+            return new String[] { "participant_id", "completed_at", "correct_answers", "answered_questions",
+                    "timed_out" };
         }
         throw new IllegalArgumentException("Неизвестный тип результатов: " + filename);
     }

@@ -39,22 +39,27 @@ final class DataStore {
     synchronized void register(Participant participant) throws IOException {
         append("participants.csv", new String[] {
                 participant.id, Instant.now().toString(), participant.name, participant.school,
-                participant.grade, participant.birthYear, participant.leader, participant.department
+                participant.grade, participant.birthYear, participant.leader, participant.department,
+                participant.category
         });
     }
 
-    synchronized void saveAnswer(Participant participant, Question question, String answer,
-            boolean correct, long elapsedSeconds) throws IOException {
+    synchronized void saveAnswer(Participant participant, Question question, int selectedAnswer,
+            long elapsedSeconds) throws IOException {
+        if (selectedAnswer < 1 || selectedAnswer > 3) {
+            throw new IllegalArgumentException("Номер выбранного ответа должен быть от 1 до 3.");
+        }
         append("answers.csv", new String[] {
-                participant.id, Integer.toString(question.id), answer,
-                Boolean.toString(correct), Instant.now().toString(), Long.toString(elapsedSeconds)
+                participant.id, Integer.toString(question.id), Integer.toString(selectedAnswer),
+                Instant.now().toString(), Long.toString(elapsedSeconds)
         });
     }
 
-    synchronized void complete(Participant participant, int score, int total, boolean timedOut) throws IOException {
+    synchronized void complete(Participant participant, int score, int answeredQuestions, boolean timedOut)
+            throws IOException {
         append("completions.csv", new String[] {
                 participant.id, Instant.now().toString(), Integer.toString(score),
-                Integer.toString(total), Boolean.toString(timedOut)
+                Integer.toString(answeredQuestions), Boolean.toString(timedOut)
         });
     }
 
@@ -266,13 +271,16 @@ final class Participant {
     final String birthYear;
     final String leader;
     final String department;
+    final String category;
 
-    Participant(String name, String school, String grade, String birthYear, String leader, String department) {
+    Participant(String name, String school, String grade, String birthYear, String leader, String department,
+            String category) {
         this.name = name;
         this.school = school;
         this.grade = grade;
         this.birthYear = birthYear;
         this.leader = leader;
         this.department = department;
+        this.category = category;
     }
 }

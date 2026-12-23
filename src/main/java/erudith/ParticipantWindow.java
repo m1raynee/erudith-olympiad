@@ -302,7 +302,7 @@ final class ParticipantWindow {
                 return;
             }
         }
-        participant = new Participant(name, school, grade, year, leader, department);
+        participant = new Participant(name, school, grade, year, leader, department, category.label);
         try {
             store.register(participant);
         } catch (IOException e) {
@@ -431,7 +431,7 @@ final class ParticipantWindow {
         PresentedOption option = current.options.get(selected);
         boolean correct = option.originalIndex == current.question.correctChoice;
         try {
-            store.saveAnswer(participant, current.question, option.text, correct,
+            store.saveAnswer(participant, current.question, selected + 1,
                     Math.max(0, (System.currentTimeMillis() - startedAt) / 1000));
         } catch (IOException e) {
             Main.showError("Не удалось сохранить ответ. Тестирование остановлено: " + e.getMessage());
@@ -474,7 +474,7 @@ final class ParticipantWindow {
             timer.stop();
         }
         try {
-            store.complete(participant, score, presentation.size(), timedOut);
+            store.complete(participant, score, questionIndex, timedOut);
         } catch (IOException e) {
             Main.showError("Не удалось сохранить результат участника: " + e.getMessage());
             return;
