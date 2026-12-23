@@ -14,9 +14,10 @@ command -v jar >/dev/null 2>&1 || {
 }
 
 for file in \
-    resources/department \
+    resources/department.txt \
     resources/questions.pack \
-    resources/school \
+    resources/school.txt \
+    resources/welcome.txt \
     docs/INSTALL-AND-RUN-TEST.md \
     packaging/run.bat \
     packaging/run.vbs \

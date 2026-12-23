@@ -12,7 +12,10 @@ import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
 import java.text.AttributedCharacterIterator;
 import java.text.AttributedString;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.Year;
@@ -37,14 +40,7 @@ final class ParticipantWindow {
     private JComboBox<String> gradeBox;
     private Participant participant;
     private JTextPane welcomeMessage;
-    private final String welcomeString = "Уважаемый участник! Добро пожаловать на олимпиаду «Эрудит».\n" +
-            "Сейчас вам предстоит пройти тест, состоящий из %d вопросов, каждый из которых содержит 3 варианта ответа.\n"
-            +
-            "Чтобы выбрать вариант, нажмите на него мышью. Чтобы сохранить ответ и перейти дальше, " +
-            "нажмите кнопку «Ответить и продолжить».\n\n" +
-            "Важно: каждый вопрос будет показан только один раз, перейти к предыдущему вопросу нельзя.\n" +
-            "Ответив на все вопросы, тест завершится автоматически.\n" +
-            "Удачи!";
+    private final String welcomeString;
     private List<PresentedQuestion> presentation;
     private int questionIndex;
     private int score;
@@ -61,13 +57,14 @@ final class ParticipantWindow {
     private char[] closePassword;
 
     ParticipantWindow(QuestionPackData questionPack, DataStore store, List<String> schools,
-            List<String> grades, String department, int minutes, char[] closePassword) {
+            List<String> grades, String department, int minutes, char[] closePassword) throws IOException {
         this.questionPack = questionPack;
         this.store = store;
         this.schools = new ArrayList<String>(schools);
         this.grades = new ArrayList<String>(grades);
         this.department = department;
         this.durationSeconds = minutes * 60;
+        this.welcomeString = readWelcomeText();
         this.closePassword = Arrays.copyOf(closePassword, closePassword.length);
         Arrays.fill(closePassword, '\0');
         frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
@@ -82,6 +79,26 @@ final class ParticipantWindow {
         root.add(createQuestionPanel(), "question");
         root.add(createCompletePanel(), "complete");
         frame.setContentPane(root);
+    }
+
+    private static String readWelcomeText() throws IOException {
+        Path welcomePath = Paths.get("resources", "welcome.txt");
+        InputStream input = Files.exists(welcomePath) ? Files.newInputStream(welcomePath)
+                : ParticipantWindow.class.getResourceAsStream("/resources/welcome.txt");
+        if (input == null) {
+            throw new IOException("Не найден файл приветственного текста: " + welcomePath.toAbsolutePath());
+        }
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
+            StringBuilder text = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (text.length() > 0) {
+                    text.append('\n');
+                }
+                text.append(line);
+            }
+            return text.toString();
+        }
     }
 
     private void requestClose() {
@@ -273,14 +290,26 @@ final class ParticipantWindow {
             center.add(answerButtons[i]);
             center.add(Box.createVerticalStrut(12));
         }
-        panel.add(center, BorderLayout.CENTER);
-
+        center.add(Box.createVerticalStrut(24));
         JButton next = new JButton("Ответить и продолжить");
         next.addActionListener(event -> submitAnswer());
-        JPanel bottom = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        bottom.add(next);
-        panel.add(bottom, BorderLayout.SOUTH);
+        next.setAlignmentX(Component.LEFT_ALIGNMENT);
+        center.add(next);
+        panel.add(center, BorderLayout.CENTER);
+
+        JButton finishEarly = new JButton("Завершить тест досрочно");
+        finishEarly.addActionListener(event -> confirmEarlyFinish());
+        panel.add(finishEarly, BorderLayout.SOUTH);
         return panel;
+    }
+
+    private void confirmEarlyFinish() {
+        int result = JOptionPane.showConfirmDialog(frame,
+                "Завершить тест досрочно? Будут учтены только уже сохраненные ответы.",
+                "Досрочное завершение теста", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (result == JOptionPane.YES_OPTION) {
+            finishQuiz(false);
+        }
     }
 
     private JPanel createCompletePanel() {
@@ -327,18 +356,6 @@ final class ParticipantWindow {
         final Category category = Category.forParticipant(
                 questionPack.categories, grade, birthYear, Year.now().getValue());
 
-        if (!schools.contains(school)) {
-            schools.add(school);
-            try {
-                Path customSchools = Paths.get("resources", "school.custom");
-                Files.createDirectories(customSchools.toAbsolutePath().getParent());
-                Files.write(customSchools, (school + System.lineSeparator()).getBytes(StandardCharsets.UTF_8),
-                        StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-            } catch (IOException e) {
-                Main.showError("Не удалось сохранить новый вариант школы: " + e.getMessage());
-                return;
-            }
-        }
         participant = new Participant(name, school, grade, year, leader, department, category.label);
         try {
             store.register(participant);

@@ -33,7 +33,7 @@ public final class Main {
                 public void run() {
                     char[] password = null;
                     try {
-                        List<String> departments = readLines(Paths.get("resources", "department"));
+                        List<String> departments = readLines(Paths.get("resources", "department.txt"));
                         password = requestPassword("Пароль пакета вопросов и результатов");
                         String department = requestDepartment(departments);
                         if (department == null) {
@@ -42,12 +42,7 @@ public final class Main {
                         char[] closePassword = password.clone();
                         QuestionPackData questions = QuestionPack.decrypt(options.questions, password.clone());
                         DataStore store = new DataStore(options.data, password);
-                        List<String> schools = readLines(Paths.get("resources", "school"));
-                        for (String customSchool : readOptionalLines(Paths.get("resources", "school.custom"))) {
-                            if (!schools.contains(customSchool)) {
-                                schools.add(customSchool);
-                            }
-                        }
+                        List<String> schools = readLines(Paths.get("resources", "school.txt"));
                         new ParticipantWindow(questions, store, schools,
                                 gradeOptions(),
                                 department, options.minutes, closePassword).show();
@@ -76,7 +71,7 @@ public final class Main {
 
     private static String requestDepartment(List<String> departments) throws IOException {
         if (departments.isEmpty()) {
-            throw new IOException("Список подразделений пуст: resources/department.");
+            throw new IOException("Список подразделений пуст: resources/department.txt.");
         }
         JComboBox<String> departmentBox = new JComboBox<String>(departments.toArray(new String[departments.size()]));
         int result = JOptionPane.showConfirmDialog(null, departmentBox, "Выберите подразделение",
@@ -126,10 +121,6 @@ public final class Main {
         grades.add("3 курс");
         grades.add("Другое");
         return grades;
-    }
-
-    private static List<String> readOptionalLines(Path path) throws IOException {
-        return Files.exists(path) ? readLines(path) : Collections.<String>emptyList();
     }
 
     static void showError(String message) {

@@ -50,7 +50,7 @@ public final class SmokeTest {
     }
 
     private static void testEmbeddedLists(Path directory) throws Exception {
-        for (String name : Arrays.asList("department", "school")) {
+        for (String name : Arrays.asList("department.txt", "school.txt")) {
             List<String> values = Main.readLines(directory.resolve("missing").resolve(name));
             check(!values.isEmpty(), name + " list should load from the application resources");
         }
