@@ -8,6 +8,8 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.font.LineBreakMeasurer;
 import java.awt.font.TextAttribute;
+import javax.swing.text.SimpleAttributeSet;
+import javax.swing.text.StyleConstants;
 import java.text.AttributedCharacterIterator;
 import java.text.AttributedString;
 import java.io.IOException;
@@ -34,6 +36,15 @@ final class ParticipantWindow {
     private JComboBox<String> schoolBox;
     private JComboBox<String> gradeBox;
     private Participant participant;
+    private JTextPane welcomeMessage;
+    private final String welcomeString = "Уважаемый участник! Добро пожаловать на олимпиаду «Эрудит».\n" +
+            "Сейчас вам предстоит пройти тест, состоящий из %d вопросов, каждый из которых содержит 3 варианта ответа.\n"
+            +
+            "Чтобы выбрать вариант, нажмите на него мышью. Чтобы сохранить ответ и перейти дальше, " +
+            "нажмите кнопку «Ответить и продолжить».\n\n" +
+            "Важно: каждый вопрос будет показан только один раз, перейти к предыдущему вопросу нельзя.\n" +
+            "Ответив на все вопросы, тест завершится автоматически.\n" +
+            "Удачи!";
     private List<PresentedQuestion> presentation;
     private int questionIndex;
     private int score;
@@ -66,10 +77,8 @@ final class ParticipantWindow {
                 requestClose();
             }
         });
-        frame.setSize(1520, 1080);
-        frame.setMinimumSize(new Dimension(1240, 840));
-        frame.setLocationRelativeTo(null);
         root.add(createRegistrationPanel(), "registration");
+        root.add(createWelcomePanel(), "welcome");
         root.add(createQuestionPanel(), "question");
         root.add(createCompletePanel(), "complete");
         frame.setContentPane(root);
@@ -115,6 +124,7 @@ final class ParticipantWindow {
 
     void show() {
         cards.show(root, "registration");
+        frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
         frame.setVisible(true);
     }
 
@@ -144,8 +154,13 @@ final class ParticipantWindow {
         addField(form, c, row, "Руководитель:", leaderField);
         updateBirthYearVisibility();
 
-        JButton start = new JButton("Начать олимпиаду");
-        start.addActionListener(event -> beginQuiz());
+        JButton start = new JButton("Продолжить");
+        start.addActionListener(event -> {
+            if (preparePresentation()) {
+                updateWelcomeText();
+                cards.show(root, "welcome");
+            }
+        });
         GridBagConstraints button = (GridBagConstraints) c.clone();
         button.gridx = 1;
         button.gridy = row + 1;
@@ -169,6 +184,50 @@ final class ParticipantWindow {
         c.weightx = 1;
         panel.add(input, c);
         return fieldLabel;
+    }
+
+    private JPanel createWelcomePanel() {
+        JPanel panel = new JPanel(new GridBagLayout());
+        welcomeMessage = new JTextPane();
+        welcomeMessage.setEditable(false);
+        welcomeMessage.setFocusable(false);
+        welcomeMessage.setOpaque(false);
+        welcomeMessage.setBorder(null);
+        welcomeMessage.setFont(welcomeMessage.getFont().deriveFont(Font.BOLD, 14f * Main.FONT_SCALE));
+        welcomeMessage.setMargin(new Insets(12, 12, 12, 12));
+        welcomeMessage.setAlignmentX(Component.CENTER_ALIGNMENT);
+        SimpleAttributeSet centered = new SimpleAttributeSet();
+        StyleConstants.setAlignment(centered, StyleConstants.ALIGN_CENTER);
+        welcomeMessage.getStyledDocument().setParagraphAttributes(0,
+                welcomeMessage.getStyledDocument().getLength(), centered, false);
+        JButton start = new JButton("Начать олимпиаду");
+        start.setAlignmentX(Component.CENTER_ALIGNMENT);
+        start.addActionListener(event -> beginQuiz());
+        JPanel content = new JPanel();
+        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
+        content.add(welcomeMessage);
+        content.add(start);
+        GridBagConstraints contentConstraints = new GridBagConstraints();
+        contentConstraints.gridx = 0;
+        contentConstraints.gridy = 0;
+        contentConstraints.weightx = 1;
+        contentConstraints.fill = GridBagConstraints.HORIZONTAL;
+        panel.add(content, contentConstraints);
+        return panel;
+    }
+
+    private void updateWelcomeText() {
+        int questionCount = presentation == null ? 0 : presentation.size();
+        welcomeMessage.setText(String.format(welcomeString, questionCount));
+        SimpleAttributeSet centered = new SimpleAttributeSet();
+        StyleConstants.setAlignment(centered, StyleConstants.ALIGN_CENTER);
+        welcomeMessage.getStyledDocument().setParagraphAttributes(0,
+                welcomeMessage.getStyledDocument().getLength(), centered, false);
+        welcomeMessage.setSize(900, Short.MAX_VALUE);
+        Dimension textSize = welcomeMessage.getPreferredSize();
+        welcomeMessage.setPreferredSize(new Dimension(900, textSize.height));
+        welcomeMessage.setMaximumSize(new Dimension(Integer.MAX_VALUE, textSize.height));
+        welcomeMessage.revalidate();
     }
 
     private JPanel createQuestionPanel() {
@@ -252,43 +311,21 @@ final class ParticipantWindow {
     }
 
     private void beginQuiz() {
+        if (!preparePresentation()) {
+            cards.show(root, "registration");
+            return;
+        }
         String name = nameField.getText().trim();
         String school = selectedValue(schoolBox);
         String grade = selectedValue(gradeBox);
         String year = yearField.getText().trim();
         String leader = leaderField.getText().trim();
-        if (name.isEmpty() || school.isEmpty() || grade.isEmpty() || leader.isEmpty()) {
-            Main.showError("Заполните ФИО, школу, класс и руководителя.");
-            return;
-        }
         int birthYear = 0;
-        if (Category.requiresBirthYear(questionPack.categories, grade)) {
-            if (year.isEmpty()) {
-                Main.showError("Для выбора категории по возрасту укажите год рождения.");
-                return;
-            }
-            try {
-                birthYear = Integer.parseInt(year);
-                if (birthYear < 1900 || birthYear > Year.now().getValue()) {
-                    throw new NumberFormatException();
-                }
-            } catch (NumberFormatException e) {
-                Main.showError("Укажите корректный год рождения.");
-                return;
-            }
+        if (Category.requiresBirthYear(questionPack.categories, grade) && !year.isEmpty()) {
+            birthYear = Integer.parseInt(year);
         }
-        final Category category;
-        try {
-            category = Category.forParticipant(questionPack.categories, grade, birthYear, Year.now().getValue());
-        } catch (IllegalArgumentException e) {
-            Main.showError(e.getMessage());
-            return;
-        }
-        List<Question> questions = questionPack.questionSets.get(category);
-        if (questions == null || questions.isEmpty()) {
-            Main.showError("В зашифрованном пакете нет вопросов для категории «" + category.label + "».");
-            return;
-        }
+        final Category category = Category.forParticipant(
+                questionPack.categories, grade, birthYear, Year.now().getValue());
 
         if (!schools.contains(school)) {
             schools.add(school);
@@ -309,6 +346,54 @@ final class ParticipantWindow {
             Main.showError("Не удалось сохранить данные участника: " + e.getMessage());
             return;
         }
+        questionIndex = 0;
+        score = 0;
+        remainingSeconds = durationSeconds;
+        startedAt = System.currentTimeMillis();
+        deadlineAt = startedAt + durationSeconds * 1000L;
+        renderQuestion();
+        cards.show(root, "question");
+        startTimer();
+    }
+
+    private boolean preparePresentation() {
+        String name = nameField.getText().trim();
+        String school = selectedValue(schoolBox);
+        String grade = selectedValue(gradeBox);
+        String year = yearField.getText().trim();
+        String leader = leaderField.getText().trim();
+        if (name.isEmpty() || school.isEmpty() || grade.isEmpty() || leader.isEmpty()) {
+            Main.showError("Заполните ФИО, школу, класс и руководителя.");
+            return false;
+        }
+        int birthYear = 0;
+        if (Category.requiresBirthYear(questionPack.categories, grade)) {
+            if (year.isEmpty()) {
+                Main.showError("Для выбора категории по возрасту укажите год рождения.");
+                return false;
+            }
+            try {
+                birthYear = Integer.parseInt(year);
+                if (birthYear < 1900 || birthYear > Year.now().getValue()) {
+                    throw new NumberFormatException();
+                }
+            } catch (NumberFormatException e) {
+                Main.showError("Укажите корректный год рождения.");
+                return false;
+            }
+        }
+        final Category category;
+        try {
+            category = Category.forParticipant(questionPack.categories, grade, birthYear, Year.now().getValue());
+        } catch (IllegalArgumentException e) {
+            Main.showError(e.getMessage());
+            return false;
+        }
+        List<Question> questions = questionPack.questionSets.get(category);
+        if (questions == null || questions.isEmpty()) {
+            Main.showError("В зашифрованном пакете нет вопросов для категории «" + category.label + "».");
+            return false;
+        }
         presentation = new ArrayList<PresentedQuestion>();
         java.security.SecureRandom random = new java.security.SecureRandom();
         for (Question question : questions) {
@@ -324,14 +409,7 @@ final class ParticipantWindow {
         if (questionPack.shuffleQuestions) {
             Collections.shuffle(presentation, random);
         }
-        questionIndex = 0;
-        score = 0;
-        remainingSeconds = durationSeconds;
-        startedAt = System.currentTimeMillis();
-        deadlineAt = startedAt + durationSeconds * 1000L;
-        renderQuestion();
-        cards.show(root, "question");
-        startTimer();
+        return true;
     }
 
     private static String selectedValue(JComboBox<String> box) {
