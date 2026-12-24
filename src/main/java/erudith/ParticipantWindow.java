@@ -304,9 +304,11 @@ final class ParticipantWindow {
     }
 
     private void confirmEarlyFinish() {
-        int result = JOptionPane.showConfirmDialog(frame,
+        Object[] options = { "Да", "Нет" };
+        int result = JOptionPane.showOptionDialog(frame,
                 "Завершить тест досрочно? Будут учтены только уже сохраненные ответы.",
-                "Досрочное завершение теста", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+                "Досрочное завершение теста", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE,
+                null, options, options[1]);
         if (result == JOptionPane.YES_OPTION) {
             finishQuiz(false);
         }
