@@ -113,14 +113,22 @@ public final class Main {
 
     static List<String> gradeOptions() {
         List<String> grades = new ArrayList<String>();
+        grades.addAll(classOptions());
+        grades.addAll(courseOptions());
+        grades.add("Другое");
+        return grades;
+    }
+
+    static List<String> classOptions() {
+        List<String> grades = new ArrayList<String>();
         for (int grade = 1; grade <= 11; grade++) {
             grades.add(Integer.toString(grade));
         }
-        grades.add("1 курс");
-        grades.add("2 курс");
-        grades.add("3 курс");
-        grades.add("Другое");
         return grades;
+    }
+
+    static List<String> courseOptions() {
+        return Arrays.asList("1 курс", "2 курс", "3 курс");
     }
 
     static void showError(String message) {

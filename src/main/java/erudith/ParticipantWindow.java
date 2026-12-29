@@ -38,6 +38,7 @@ final class ParticipantWindow {
     private JTextField leaderField;
     private JComboBox<String> schoolBox;
     private JComboBox<String> gradeBox;
+    private JLabel gradeLabel;
     private Participant participant;
     private JTextPane welcomeMessage;
     private final String welcomeString;
@@ -160,15 +161,17 @@ final class ParticipantWindow {
         gradeBox = new JComboBox<String>(grades.toArray(new String[grades.size()]));
         gradeBox.setEditable(false);
         yearField = new JTextField(8);
+        schoolBox.addActionListener(event -> updateGradeSelectionForSchool());
         gradeBox.addActionListener(event -> updateBirthYearVisibility());
         leaderField = new JTextField(28);
 
         int row = 0;
         addField(form, c, row++, "ФИО:", nameField);
         addField(form, c, row++, "Школа:", schoolBox);
-        addField(form, c, row++, "Класс:", gradeBox);
+        gradeLabel = addField(form, c, row++, "Класс:", gradeBox);
         yearLabel = addField(form, c, row++, "Год рождения:", yearField);
         addField(form, c, row, "Руководитель:", leaderField);
+        updateGradeSelectionForSchool();
         updateBirthYearVisibility();
 
         JButton start = new JButton("Продолжить");
@@ -328,6 +331,7 @@ final class ParticipantWindow {
             }
             participant = null;
             nameField.setText("");
+            updateGradeSelectionForSchool();
             gradeBox.setSelectedIndex(0);
             yearField.setText("");
             updateBirthYearVisibility();
@@ -434,6 +438,33 @@ final class ParticipantWindow {
     private static String selectedValue(JComboBox<String> box) {
         Object value = box.isEditable() ? box.getEditor().getItem() : box.getSelectedItem();
         return value == null ? "" : value.toString().trim();
+    }
+
+    private void updateGradeSelectionForSchool() {
+        boolean courseMode = isCourseInstitution(selectedValue(schoolBox));
+        List<String> options = courseMode ? Main.courseOptions() : Main.classOptions();
+        gradeBox.setModel(new DefaultComboBoxModel<String>(options.toArray(new String[options.size()])));
+        gradeLabel.setText(courseMode ? "Курс:" : "Класс:");
+        updateBirthYearVisibility();
+    }
+
+    static boolean isCourseInstitution(String school) {
+        if (school == null) {
+            return false;
+        }
+        String normalized = school.toUpperCase(Locale.ROOT);
+        return normalized.contains("ТЕХНИКУМ")
+                || normalized.contains("КОЛЛЕДЖ")
+                || normalized.contains("УНИВЕРСИТ")
+                || normalized.contains("НИЯУ")
+                || normalized.contains("ГБПОУ")
+                || normalized.contains("ВИТИ")
+                || normalized.contains("ВТИТБИД")
+                || normalized.contains("ВТММ")
+                || normalized.contains("ДОНТКИИБ")
+                || normalized.contains("ВПК")
+                || normalized.contains("ВМК")
+                || normalized.contains("ВТОПИТ");
     }
 
     private void updateBirthYearVisibility() {

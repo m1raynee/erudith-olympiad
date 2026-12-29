@@ -60,6 +60,15 @@ public final class SmokeTest {
         }
         expectedGrades.addAll(Arrays.asList("1 курс", "2 курс", "3 курс", "Другое"));
         check(Main.gradeOptions().equals(expectedGrades), "class and course selections should be hardcoded");
+        check(Main.classOptions().size() == 11, "schools should offer eleven class options");
+        check(Main.courseOptions().equals(Arrays.asList("1 курс", "2 курс", "3 курс")),
+                "institutions should offer three course options");
+        check(ParticipantWindow.isCourseInstitution("Техникум ВИТИ НИЯУ МИФИ"),
+                "technicums should switch to course mode");
+        check(ParticipantWindow.isCourseInstitution("ВИТИ НИЯУ МИФИ"),
+                "university institutes should switch to course mode");
+        check(!ParticipantWindow.isCourseInstitution("МБОУ СШ №1"),
+                "ordinary schools should remain in class mode");
     }
 
     private static void testClosePassword() {
