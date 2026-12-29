@@ -26,6 +26,11 @@ final class ResultsCollector {
     }
 
     static void export(List<Path> resultFiles, char[] password, Path outputDirectory) throws IOException {
+        export(resultFiles, password, null, outputDirectory);
+    }
+
+    static void export(List<Path> resultFiles, char[] password, QuestionPackData pack,
+            Path outputDirectory) throws IOException {
         try {
             if (resultFiles == null || resultFiles.isEmpty()) {
                 throw new IOException("Выберите хотя бы один зашифрованный файл результатов (.enc).");
@@ -44,7 +49,7 @@ final class ResultsCollector {
                     throw new IOException("Файл выбран несколько раз: " + resultFile.getFileName());
                 }
                 String sourceFile = sourceFileLabel(normalized);
-                ResultReader reader = new ResultReader(normalized, password.clone());
+                ResultReader reader = new ResultReader(normalized, password.clone(), pack);
                 Set<String> fileParticipantIds = new HashSet<String>();
                 List<List<String>> people = reader.read("participants.csv");
                 for (int i = 1; i < people.size(); i++) {

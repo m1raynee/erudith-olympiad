@@ -431,6 +431,24 @@ public final class OrganizerMain {
         if (password == null) {
             return;
         }
+        JFileChooser packChooser = new JFileChooser();
+        packChooser.setDialogTitle("Выберите пакет questions.pack для восстановления результатов v2");
+        packChooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
+        packChooser.setAcceptAllFileFilterUsed(false);
+        packChooser.setCurrentDirectory(getProjectDirectory());
+        packChooser.setSelectedFile(new File(getProjectDirectory(), "questions.pack"));
+        final QuestionPackData pack;
+        if (packChooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
+            try {
+                pack = QuestionPack.decrypt(packChooser.getSelectedFile().toPath(), password.clone());
+            } catch (Exception e) {
+                Arrays.fill(password, '\0');
+                showError("Не удалось открыть пакет вопросов: " + e.getMessage());
+                return;
+            }
+        } else {
+            pack = null;
+        }
         JFileChooser outputChooser = new JFileChooser();
         outputChooser.setDialogTitle("Выберите папку для сводных CSV-файлов");
         outputChooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
@@ -464,7 +482,7 @@ public final class OrganizerMain {
         SwingWorker<Void, Void> worker = new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() throws Exception {
-                ResultsCollector.export(inputFiles, selectedPassword, outputDirectory);
+                ResultsCollector.export(inputFiles, selectedPassword, pack, outputDirectory);
                 return null;
             }
 

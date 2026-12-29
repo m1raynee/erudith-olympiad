@@ -6,7 +6,9 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.PBEKeySpec;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -23,6 +25,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 
 final class QuestionPack {
     private static final byte[] MAGIC = "ERUDITH2".getBytes(StandardCharsets.US_ASCII);
@@ -62,6 +66,46 @@ final class QuestionPack {
         return deserialize(plaintext);
     }
 
+    static byte[] canonicalHash(QuestionPackData pack) throws IOException {
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream output = new DataOutputStream(bytes);
+            output.writeUTF("ERUDITH-PACK-CANONICAL-V1");
+            output.writeBoolean(pack.shuffleQuestions);
+            output.writeBoolean(pack.shuffleAnswers);
+            output.writeInt(pack.categories.size());
+            for (Category category : pack.categories) {
+                writeCanonicalString(output, category.label);
+                output.writeInt(category.minimumAge);
+                output.writeInt(category.maximumAge);
+                output.writeInt(category.gradeRanges.size());
+                for (GradeRange range : category.gradeRanges) {
+                    output.writeInt(range.minimum);
+                    output.writeInt(range.maximum);
+                }
+                List<Question> questions = pack.questionSets.get(category);
+                output.writeInt(questions.size());
+                for (Question question : questions) {
+                    writeCanonicalString(output, question.text);
+                    for (String choice : question.choices) {
+                        writeCanonicalString(output, choice);
+                    }
+                    output.writeInt(question.correctChoice);
+                }
+            }
+            output.flush();
+            return MessageDigest.getInstance("SHA-256").digest(bytes.toByteArray());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IOException("Алгоритм SHA-256 недоступен.", e);
+        }
+    }
+
+    private static void writeCanonicalString(DataOutputStream output, String value) throws IOException {
+        byte[] utf8 = value.getBytes(StandardCharsets.UTF_8);
+        output.writeInt(utf8.length);
+        output.write(utf8);
+    }
+
     static QuestionPackData deserialize(byte[] plaintext) throws IOException {
         DataInputStream input = new DataInputStream(new ByteArrayInputStream(plaintext));
         int version = input.readInt();
@@ -74,6 +118,8 @@ final class QuestionPack {
             result = deserializeConfiguredCategories(input, 3);
         } else if (version == 4) {
             result = deserializeConfiguredCategories(input, 4);
+        } else if (version == 5) {
+            result = deserializeV5(input);
         } else {
             throw new IOException("Версия содержимого пакета вопросов не поддерживается.");
         }
@@ -178,6 +224,149 @@ final class QuestionPack {
         }
         questionSets.clear();
         questionSets.putAll(updatedQuestionSets);
+    }
+
+    private static QuestionPackData deserializeV5(DataInputStream input) throws IOException {
+        byte[] remaining = new byte[input.available()];
+        input.readFully(remaining);
+        BitReader reader = new BitReader(remaining);
+
+        int flags = reader.readBits(8);
+        if ((flags & 0x3f) != 0) {
+            throw new IOException("Пакет вопросов содержит неизвестные биты формата.");
+        }
+        boolean shuffleQuestions = (flags & 0x80) != 0;
+        boolean shuffleAnswers = (flags & 0x40) != 0;
+
+        int categoryCount = reader.readUleb128();
+        if (categoryCount < 1 || categoryCount > 100) {
+            throw new IOException("В пакете неверное число категорий.");
+        }
+
+        List<Category> categories = new ArrayList<Category>(categoryCount);
+        Map<Category, List<Question>> questionSets = new LinkedHashMap<Category, List<Question>>();
+        int offset = 0;
+        for (int i = 0; i < categoryCount; i++) {
+            String label = reader.readString();
+            int minimumAge = reader.readUleb128();
+            int maximumAge = reader.readUleb128();
+            int rangeCount = reader.readUleb128();
+            if (rangeCount < 0 || rangeCount > 14) {
+                throw new IOException("В пакете указано неверное число диапазонов классов.");
+            }
+            List<GradeRange> ranges = new ArrayList<GradeRange>(rangeCount);
+            for (int range = 0; range < rangeCount; range++) {
+                ranges.add(new GradeRange(reader.readUleb128(), reader.readUleb128()));
+            }
+            Category category = new Category(label, minimumAge, maximumAge, ranges);
+            categories.add(category);
+
+            int count = reader.readUleb128();
+            if (count < 1 || count > MAX_QUESTIONS_PER_CATEGORY) {
+                throw new IOException("В пакете отсутствует набор «" + category.label + "» или он поврежден.");
+            }
+            List<List<String>> questionChoices = new ArrayList<List<String>>(count);
+            List<String> questionTexts = new ArrayList<String>(count);
+            for (int question = 0; question < count; question++) {
+                questionTexts.add(reader.readString());
+                List<String> choices = Arrays.asList(
+                        reader.readString(), reader.readString(), reader.readString());
+                questionChoices.add(choices);
+            }
+
+            List<Question> questions = new ArrayList<Question>(count);
+            for (int question = 0; question < count; question++) {
+                int correctChoice = reader.readBits(2);
+                if (correctChoice > 2) {
+                    throw new IOException("Пакет содержит неверный номер правильного ответа.");
+                }
+                questions.add(new Question(offset + question + 1,
+                        questionTexts.get(question), questionChoices.get(question), correctChoice));
+            }
+            reader.alignToByte();
+            questionSets.put(category, questions);
+            offset += count;
+        }
+
+        if (!reader.atEnd()) {
+            throw new IOException("Пакет содержит лишние данные и не может быть загружен.");
+        }
+        Category.validateDefinitions(categories);
+        return new QuestionPackData(categories, questionSets, shuffleQuestions, shuffleAnswers);
+    }
+
+    private static final class BitReader {
+        private final byte[] bytes;
+        private int byteIndex;
+        private int bitIndex;
+
+        BitReader(byte[] bytes) {
+            this.bytes = bytes;
+        }
+
+        int readBits(int count) throws IOException {
+            if (count < 1 || count > 31) {
+                throw new IOException("Пакет содержит неверную ширину битового поля.");
+            }
+            int value = 0;
+            for (int i = 0; i < count; i++) {
+                if (byteIndex >= bytes.length) {
+                    throw new IOException("Пакет вопросов обрезан или поврежден.");
+                }
+                value = (value << 1) | ((bytes[byteIndex] >>> (7 - bitIndex)) & 1);
+                bitIndex++;
+                if (bitIndex == 8) {
+                    bitIndex = 0;
+                    byteIndex++;
+                }
+            }
+            return value;
+        }
+
+        int readUleb128() throws IOException {
+            long value = 0;
+            int shift = 0;
+            for (int i = 0; i < 5; i++) {
+                int part = readBits(8);
+                value |= (long) (part & 0x7f) << shift;
+                if ((part & 0x80) == 0) {
+                    if (i > 0 && (part & 0x7f) == 0) {
+                        throw new IOException("Пакет содержит неканоническое ULEB128-значение.");
+                    }
+                    if (value > Integer.MAX_VALUE) {
+                        throw new IOException("Пакет содержит слишком большое целое число.");
+                    }
+                    return (int) value;
+                }
+                shift += 7;
+            }
+            throw new IOException("Пакет содержит некорректное ULEB128-значение.");
+        }
+
+        String readString() throws IOException {
+            int length = readUleb128();
+            if (length < 0 || length > MAX_TEXT_BYTES) {
+                throw new IOException("Пакет содержит слишком длинный текст.");
+            }
+            byte[] text = new byte[length];
+            for (int i = 0; i < length; i++) {
+                text[i] = (byte) readBits(8);
+            }
+            return new String(text, StandardCharsets.UTF_8);
+        }
+
+        void alignToByte() throws IOException {
+            if (bitIndex != 0) {
+                int padding = 8 - bitIndex;
+                if (readBits(padding) != 0) {
+                    throw new IOException("Пакет содержит ненулевые биты выравнивания.");
+                }
+            }
+        }
+
+        boolean atEnd() {
+            return byteIndex == bytes.length && bitIndex == 0;
+        }
     }
 
     private static int readQuestionCount(DataInputStream input, Category category) throws IOException {

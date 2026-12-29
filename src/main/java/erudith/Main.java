@@ -42,7 +42,8 @@ public final class Main {
                         }
                         char[] closePassword = password.clone();
                         QuestionPackData questions = QuestionPack.decrypt(options.questions, password.clone());
-                        DataStore store = new DataStore(options.data, stationName, password);
+                        DataStore store = new DataStore(options.data, stationName, password.clone(),
+                                questions, department, options.minutes * 60);
                         List<String> schools = readLines(Paths.get("resources", "school.txt"));
                         new ParticipantWindow(questions, store, schools,
                                 gradeOptions(),

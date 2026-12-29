@@ -22,6 +22,7 @@ public final class SmokeTest {
             testVersionThreePackCompatibility();
             testLegacyQuestionSource();
             testEncryptedCollection(directory);
+            testVersionTwoResults(directory);
             testOldPlaintextIsNotImported(directory);
             testClosePassword();
             testQuestionElapsedTime();
@@ -348,6 +349,39 @@ public final class SmokeTest {
                 "completion scores should be exported");
         check(completionRows.get(2).contains("\"1\"") && completionRows.get(2).contains("\"true\""),
                 "timed-out completion should retain its answered question count");
+    }
+
+    private static void testVersionTwoResults(Path directory) throws Exception {
+        Path resultDirectory = directory.resolve("results-v2");
+        List<Category> categories = Category.legacyCategories();
+        Map<Category, List<Question>> sets = new java.util.LinkedHashMap<Category, List<Question>>();
+        for (Category category : categories) {
+            List<Question> questions = Arrays.asList(
+                    new Question(1, "Question", Arrays.asList("A", "B", "C"), 1));
+            sets.put(category, questions);
+        }
+        QuestionPackData pack = new QuestionPackData(categories, sets, true, true);
+        DataStore store = new DataStore(resultDirectory, "V2 Station",
+                "test-passphrase".toCharArray(), pack, "Подразделение", 60);
+        Participant participant = new Participant("Участник", "Школа", "5", "2015",
+                "Руководитель", "Подразделение", "Средняя");
+        store.register(participant);
+        long started = System.currentTimeMillis();
+        store.beginTest(participant, started);
+        store.saveAnswer(participant, 0, 1, started + 3000);
+        store.complete(participant, 1, 1, false);
+
+        ResultReader reader = new ResultReader(
+                resultDirectory.resolve("results_V2_Station.enc"),
+                "test-passphrase".toCharArray(), pack);
+        check(reader.read("participants.csv").size() == 2,
+                "v2 registration should produce a participant row");
+        check(reader.read("answers.csv").size() == 2,
+                "v2 completion should restore an answer row");
+        check(reader.read("answers.csv").get(1).get(2).equals("2"),
+                "v2 should restore the original answer index");
+        check(reader.read("completions.csv").get(1).get(2).equals("1"),
+                "v2 should calculate the correct score");
     }
 
     private static void testOldPlaintextIsNotImported(Path directory) throws Exception {

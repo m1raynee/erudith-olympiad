@@ -364,8 +364,12 @@ final class ParticipantWindow {
                 questionPack.categories, grade, birthYear, Year.now().getValue());
 
         participant = new Participant(name, school, grade, year, leader, department, category.label);
+        startedAt = System.currentTimeMillis();
+        questionStartedAt = startedAt;
+        deadlineAt = startedAt + durationSeconds * 1000L;
         try {
             store.register(participant);
+            store.beginTest(participant, startedAt);
         } catch (IOException e) {
             Main.showError("Не удалось сохранить данные участника: " + e.getMessage());
             return;
@@ -373,9 +377,6 @@ final class ParticipantWindow {
         questionIndex = 0;
         score = 0;
         remainingSeconds = durationSeconds;
-        startedAt = System.currentTimeMillis();
-        questionStartedAt = startedAt;
-        deadlineAt = startedAt + durationSeconds * 1000L;
         renderQuestion();
         cards.show(root, "question");
         startTimer();
@@ -562,8 +563,8 @@ final class ParticipantWindow {
         boolean correct = option.originalIndex == current.question.correctChoice;
         long answeredAt = System.currentTimeMillis();
         try {
-            store.saveAnswer(participant, current.question, selected + 1,
-                    elapsedSeconds(questionStartedAt, answeredAt));
+            int originalSlot = originalSlot(current.question);
+            store.saveAnswer(participant, originalSlot, option.originalIndex, answeredAt);
         } catch (IOException e) {
             Main.showError("Не удалось сохранить ответ. Тестирование остановлено: " + e.getMessage());
             if (timer != null) {
@@ -585,6 +586,20 @@ final class ParticipantWindow {
 
     static long elapsedSeconds(long questionStartedAt, long answeredAt) {
         return Math.max(0, (answeredAt - questionStartedAt) / 1000);
+    }
+
+    private int originalSlot(Question question) {
+        for (Category category : questionPack.categories) {
+            List<Question> questions = questionPack.questionSets.get(category);
+            if (category.label.equals(participant.category)) {
+                for (int i = 0; i < questions.size(); i++) {
+                    if (questions.get(i).id == question.id) {
+                        return i;
+                    }
+                }
+            }
+        }
+        throw new IllegalArgumentException("Вопрос не найден в исходном пакете.");
     }
 
     private void startTimer() {
