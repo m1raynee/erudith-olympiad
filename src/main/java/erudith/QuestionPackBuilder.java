@@ -99,7 +99,8 @@ final class QuestionPackBuilder {
             output.writeString(category.label);
             output.writeUleb128(category.minimumAge);
             output.writeUleb128(category.maximumAge == Integer.MAX_VALUE
-                    ? Integer.MAX_VALUE : category.maximumAge);
+                    ? Integer.MAX_VALUE
+                    : category.maximumAge);
             output.writeUleb128(category.gradeRanges.size());
             for (GradeRange range : category.gradeRanges) {
                 output.writeUleb128(range.minimum);

@@ -112,7 +112,8 @@ final class ResultReader {
             Map<Integer, Integer> completed = new LinkedHashMap<Integer, Integer>();
             byte[] record;
             while ((record = readRecordV2(input, key)) != null) {
-                if (record.length < 1) throw new IOException("Повреждена запись результатов v2.");
+                if (record.length < 1)
+                    throw new IOException("Повреждена запись результатов v2.");
                 if (record[0] == (byte) 'P') {
                     ParticipantV2 participant = decodeParticipant(record, meta);
                     participants.put(participant.id, participant);
@@ -132,18 +133,21 @@ final class ResultReader {
 
     private V2Metadata decodeMetadata(byte[] record) throws IOException {
         BitReader reader = new BitReader(record);
-        if (reader.readBits(8) != (byte) 'M') throw new IOException("Повреждены метаданные v2.");
+        if (reader.readBits(8) != (byte) 'M')
+            throw new IOException("Повреждены метаданные v2.");
         long dayStart = reader.readSigned64();
         int duration = reader.readUleb128();
         String department = reader.readString();
         byte[] hash = reader.readBytes(32);
-        if (!reader.atEnd()) throw new IOException("Метаданные v2 содержат лишние данные.");
+        if (!reader.atEnd())
+            throw new IOException("Метаданные v2 содержат лишние данные.");
         return new V2Metadata(dayStart, duration, department, hash);
     }
 
     private ParticipantV2 decodeParticipant(byte[] record, V2Metadata meta) throws IOException {
         BitReader reader = new BitReader(record);
-        if (reader.readBits(8) != (byte) 'P') throw new IOException("Повреждена регистрация v2.");
+        if (reader.readBits(8) != (byte) 'P')
+            throw new IOException("Повреждена регистрация v2.");
         int id = reader.readUleb128();
         int registrationOffset = reader.readBits(17);
         reader.alignToByte();
@@ -169,7 +173,8 @@ final class ResultReader {
         String name = reader.readString();
         String school = reader.readString();
         String leader = reader.readString();
-        if (!reader.atEnd()) throw new IOException("Регистрация v2 содержит лишние данные.");
+        if (!reader.atEnd())
+            throw new IOException("Регистрация v2 содержит лишние данные.");
         return new ParticipantV2(id, registrationOffset, name, school, grade, birthYear, leader);
     }
 
@@ -189,11 +194,14 @@ final class ResultReader {
     private void decodeCompletion(byte[] record, V2Metadata meta,
             Map<Integer, ParticipantV2> participants, Map<Integer, Integer> completed) throws IOException {
         BitReader reader = new BitReader(record);
-        if (reader.readBits(8) != (byte) 'B') throw new IOException("Повреждено завершение v2.");
+        if (reader.readBits(8) != (byte) 'B')
+            throw new IOException("Повреждено завершение v2.");
         int participantId = reader.readUleb128();
         ParticipantV2 participant = participants.get(participantId);
-        if (participant == null) throw new IOException("Завершение ссылается на неизвестного участника.");
-        if (completed.put(participantId, 1) != null) throw new IOException("Участник завершил тест несколько раз.");
+        if (participant == null)
+            throw new IOException("Завершение ссылается на неизвестного участника.");
+        if (completed.put(participantId, 1) != null)
+            throw new IOException("Участник завершил тест несколько раз.");
         int testStartOffset = reader.readBits(17);
         reader.alignToByte();
         Category category = pack.categories.stream()
@@ -203,7 +211,8 @@ final class ResultReader {
         int[] slots = new int[questions.size()];
         for (int i = 0; i < slots.length; i++) {
             slots[i] = reader.readBits(2);
-            if (slots[i] > 2) throw new IOException("Ответ содержит зарезервированный слот.");
+            if (slots[i] > 2)
+                throw new IOException("Ответ содержит зарезервированный слот.");
         }
         reader.alignToByte();
         int w = 0;
@@ -216,13 +225,15 @@ final class ResultReader {
         for (int i = 0; i < slots.length; i++) {
             if (slots[i] != 0) {
                 offsets[i] = reader.readBits(w);
-                if (offsets[i] > meta.durationSeconds) throw new IOException("Время ответа вне лимита.");
+                if (offsets[i] > meta.durationSeconds)
+                    throw new IOException("Время ответа вне лимита.");
             }
         }
         reader.alignToByte();
         int testEndOffset = reader.readBits(17);
         reader.alignToByte();
-        if (!reader.atEnd()) throw new IOException("Запись завершения v2 содержит лишние данные.");
+        if (!reader.atEnd())
+            throw new IOException("Запись завершения v2 содержит лишние данные.");
 
         boolean timedOut = testEndOffset - testStartOffset == meta.durationSeconds;
         int score = 0;
@@ -230,12 +241,15 @@ final class ResultReader {
         for (int i = 0; i < slots.length; i++) {
             if (slots[i] != 0) {
                 answered++;
-                if (slots[i] - 1 == questions.get(i).correctChoice) score++;
+                if (slots[i] - 1 == questions.get(i).correctChoice)
+                    score++;
             }
         }
 
         List<Integer> answeredSlots = new ArrayList<Integer>();
-        for (int i = 0; i < slots.length; i++) if (slots[i] != 0) answeredSlots.add(i);
+        for (int i = 0; i < slots.length; i++)
+            if (slots[i] != 0)
+                answeredSlots.add(i);
         Collections.sort(answeredSlots, (left, right) -> {
             int byTime = Long.compare(offsets[left], offsets[right]);
             return byTime != 0 ? byTime : Integer.compare(left, right);
@@ -261,7 +275,6 @@ final class ResultReader {
                 Instant.ofEpochSecond(meta.dayStartEpochSeconds + testEndOffset).toString(),
                 Integer.toString(score), Integer.toString(answered), Boolean.toString(timedOut)));
     }
-
 
     private static byte[] readRecordV2(DataInputStream input, SecretKeySpec key)
             throws IOException, GeneralSecurityException {
@@ -435,7 +448,8 @@ final class ResultReader {
         int readBits(int count) throws IOException {
             int value = 0;
             for (int i = 0; i < count; i++) {
-                if (byteIndex >= bytes.length) throw new IOException("Запись результатов v2 обрезана.");
+                if (byteIndex >= bytes.length)
+                    throw new IOException("Запись результатов v2 обрезана.");
                 value = (value << 1) | ((bytes[byteIndex] >>> (7 - bitIndex)) & 1);
                 bitIndex++;
                 if (bitIndex == 8) {
@@ -461,7 +475,8 @@ final class ResultReader {
                 int part = readBits(8);
                 value |= (long) (part & 0x7f) << shift;
                 if ((part & 0x80) == 0) {
-                    if (value > Integer.MAX_VALUE) throw new IOException("Некорректное ULEB128-значение.");
+                    if (value > Integer.MAX_VALUE)
+                        throw new IOException("Некорректное ULEB128-значение.");
                     return (int) value;
                 }
                 shift += 7;
@@ -471,15 +486,18 @@ final class ResultReader {
 
         String readString() throws IOException {
             int length = readUleb128();
-            if (length < 0 || length > 1000000) throw new IOException("Слишком длинная строка v2.");
+            if (length < 0 || length > 1000000)
+                throw new IOException("Слишком длинная строка v2.");
             byte[] value = new byte[length];
-            for (int i = 0; i < length; i++) value[i] = (byte) readBits(8);
+            for (int i = 0; i < length; i++)
+                value[i] = (byte) readBits(8);
             return new String(value, StandardCharsets.UTF_8);
         }
 
         byte[] readBytes(int length) throws IOException {
             byte[] value = new byte[length];
-            for (int i = 0; i < length; i++) value[i] = (byte) readBits(8);
+            for (int i = 0; i < length; i++)
+                value[i] = (byte) readBits(8);
             return value;
         }
 
@@ -487,8 +505,9 @@ final class ResultReader {
             if (bitIndex != 0) {
                 int padding = 8 - bitIndex;
                 int paddingValue = readBits(padding);
-                if (paddingValue != 0) throw new IOException("Ненулевые биты выравнивания v2: "
-                        + paddingValue + ", byte=" + byteIndex + ", bit=" + bitIndex);
+                if (paddingValue != 0)
+                    throw new IOException("Ненулевые биты выравнивания v2: "
+                            + paddingValue + ", byte=" + byteIndex + ", bit=" + bitIndex);
             }
         }
 

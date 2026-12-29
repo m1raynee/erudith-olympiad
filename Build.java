@@ -1,7 +1,6 @@
-package erudith;
-
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -33,7 +32,7 @@ import javax.tools.ToolProvider;
 
 public final class Build {
     private static final String[] PLATFORMS = {
-        "windows-x64", "windows-x86", "linux-x64", "linux-arm32", "linux-aarch64"
+            "windows-x64", "windows-x86", "linux-x64", "linux-arm32", "linux-aarch64"
     };
 
     private Build() {
@@ -46,6 +45,9 @@ public final class Build {
             if ("build".equals(command)) {
                 requireArgumentCount(args, 1);
                 build(root);
+            } else if ("test".equals(command) || "build-tests".equals(command)) {
+                requireArgumentCount(args, 1);
+                buildAndRunTests(root);
             } else if ("download-jre".equals(command)) {
                 if (args.length < 2) {
                     throw new IllegalArgumentException(
@@ -57,7 +59,8 @@ public final class Build {
                 packageDistributions(root);
             } else {
                 throw new IllegalArgumentException(
-                        "Неизвестная команда: " + command + ". Доступны build, download-jre и package.");
+                        "Неизвестная команда: " + command
+                                + ". Доступны build, test, build-tests, download-jre и package.");
             }
         } catch (Exception e) {
             System.err.println("Ошибка: " + e.getMessage());
@@ -91,6 +94,52 @@ public final class Build {
         System.out.println("Built build/erudith-test.jar and build/erudith-organizer.jar");
     }
 
+    private static void buildAndRunTests(Path root) throws IOException {
+        Path testClasses = root.resolve("build/test-classes");
+        Files.createDirectories(testClasses);
+
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        if (compiler == null) {
+            throw new IOException("Не найден компилятор javac. Установите JDK 8 или новее.");
+        }
+
+        List<String> mainSources = findJavaSources(root.resolve("src/main/java"));
+        if (mainSources.isEmpty()) {
+            throw new IOException("Не найдены исходники проекта в src/main/java.");
+        }
+        int compileResult = compileSources(compiler, testClasses, null, mainSources);
+        if (compileResult != 0) {
+            throw new IOException("Сборка тестов завершилась с кодом " + compileResult + ".");
+        }
+
+        List<String> testSources = findJavaSources(root.resolve("src/test/java"));
+        if (testSources.isEmpty()) {
+            throw new IOException("Не найдены исходники тестов в src/test/java.");
+        }
+        compileResult = compileSources(compiler, testClasses, testClasses.toString(), testSources);
+        if (compileResult != 0) {
+            throw new IOException("Сборка тестов завершилась с кодом " + compileResult + ".");
+        }
+
+        String javaName = File.separatorChar == '\\' ? "java.exe" : "java";
+        Path java = Paths.get(System.getProperty("java.home"), "bin", javaName);
+        Process process = new ProcessBuilder(java.toString(), "-cp", testClasses.toString(),
+                "erudith.SmokeTest")
+                .inheritIO()
+                .start();
+        try {
+            int testResult = process.waitFor();
+            if (testResult != 0) {
+                throw new IOException("Тесты завершились с кодом " + testResult + ".");
+            }
+        } catch (InterruptedException e) {
+            process.destroy();
+            Thread.currentThread().interrupt();
+            throw new IOException("Выполнение тестов было прервано.", e);
+        }
+        System.out.println("Tests built and passed in build/test-classes.");
+    }
+
     private static void compile(Path root, Path output, String... sources) throws IOException {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) {
@@ -109,10 +158,41 @@ public final class Build {
         }
     }
 
+    private static List<String> findJavaSources(Path directory) throws IOException {
+        final List<String> sources = new ArrayList<String>();
+        if (!Files.isDirectory(directory)) {
+            return sources;
+        }
+        Files.walkFileTree(directory, new SimpleFileVisitor<Path>() {
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                if (file.getFileName().toString().endsWith(".java")) {
+                    sources.add(file.toAbsolutePath().toString());
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
+        sources.sort(String::compareTo);
+        return sources;
+    }
+
+    private static int compileSources(JavaCompiler compiler, Path output, String classPath,
+            List<String> sources) {
+        List<String> arguments = new ArrayList<String>();
+        arguments.addAll(Arrays.asList("-encoding", "UTF-8", "-source", "8", "-target", "8",
+                "-Xlint:-options", "-d", output.toString()));
+        if (classPath != null) {
+            arguments.addAll(Arrays.asList("-cp", classPath));
+        }
+        arguments.addAll(sources);
+        return compiler.run(null, System.out, System.err,
+                arguments.toArray(new String[arguments.size()]));
+    }
+
     private static void copyResources(Path root, Path classes) throws IOException {
         Path destination = classes.resolve("resources");
         Files.createDirectories(destination);
-        String[] resourceNames = {"department.txt", "school.txt", "welcome.txt"};
+        String[] resourceNames = { "department.txt", "school.txt", "welcome.txt" };
         for (String name : resourceNames) {
             Files.copy(root.resolve("resources").resolve(name), destination.resolve(name),
                     StandardCopyOption.REPLACE_EXISTING);
@@ -256,7 +336,7 @@ public final class Build {
     }
 
     private static Path findJava(Path root, String javaName) throws IOException {
-        final Path[] found = {null};
+        final Path[] found = { null };
         Files.walkFileTree(root, new SimpleFileVisitor<Path>() {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {

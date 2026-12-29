@@ -78,9 +78,10 @@ final class DataStore {
     }
 
     static String resultFileName(String stationName) {
-        String safeName = stationName == null ? "" : stationName.trim()
-                .replaceAll("[^\\p{L}\\p{N}_-]+", "_")
-                .replaceAll("^[_-]+|[_-]+$", "");
+        String safeName = stationName == null ? ""
+                : stationName.trim()
+                        .replaceAll("[^\\p{L}\\p{N}_-]+", "_")
+                        .replaceAll("^[_-]+|[_-]+$", "");
         if (safeName.length() > 64) {
             safeName = safeName.substring(0, 64);
         }
@@ -440,7 +441,8 @@ final class DataStore {
         if (gradeCode == 0) {
             int eventYear = java.time.Year.now().getValue();
             int birthYear = participant.birthYear == null || participant.birthYear.isEmpty()
-                    ? eventYear : Integer.parseInt(participant.birthYear);
+                    ? eventYear
+                    : Integer.parseInt(participant.birthYear);
             writer.writeBits(Math.max(0, Math.min(127, eventYear - birthYear)), 7);
         }
         writer.alignToByte();
@@ -451,12 +453,16 @@ final class DataStore {
     }
 
     private static int gradeCode(String grade) {
-        if ("1 курс".equals(grade)) return 12;
-        if ("2 курс".equals(grade)) return 13;
-        if ("3 курс".equals(grade)) return 14;
+        if ("1 курс".equals(grade))
+            return 12;
+        if ("2 курс".equals(grade))
+            return 13;
+        if ("3 курс".equals(grade))
+            return 14;
         try {
             int value = Integer.parseInt(grade);
-            if (value >= 1 && value <= 11) return value;
+            if (value >= 1 && value <= 11)
+                return value;
         } catch (NumberFormatException ignored) {
         }
         return 0;
