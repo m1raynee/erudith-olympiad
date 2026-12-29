@@ -28,7 +28,7 @@ final class ResultsCollector {
     static void export(List<Path> resultFiles, char[] password, Path outputDirectory) throws IOException {
         try {
             if (resultFiles == null || resultFiles.isEmpty()) {
-                throw new IOException("Выберите хотя бы один файл results.enc.");
+                throw new IOException("Выберите хотя бы один зашифрованный файл результатов (.enc).");
             }
 
             Set<String> participantIds = new HashSet<String>();

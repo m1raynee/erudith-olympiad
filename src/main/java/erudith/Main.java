@@ -35,13 +35,14 @@ public final class Main {
                     try {
                         List<String> departments = readLines(Paths.get("resources", "department.txt"));
                         password = requestPassword("Пароль пакета вопросов и результатов");
+                        String stationName = requestStationName();
                         String department = requestDepartment(departments);
                         if (department == null) {
                             return;
                         }
                         char[] closePassword = password.clone();
                         QuestionPackData questions = QuestionPack.decrypt(options.questions, password.clone());
-                        DataStore store = new DataStore(options.data, password);
+                        DataStore store = new DataStore(options.data, stationName, password);
                         List<String> schools = readLines(Paths.get("resources", "school.txt"));
                         new ParticipantWindow(questions, store, schools,
                                 gradeOptions(),
@@ -67,6 +68,13 @@ public final class Main {
             throw new IllegalStateException("Ввод пароля отменен.");
         }
         return password;
+    }
+
+    private static String requestStationName() {
+        String stationName = JOptionPane.showInputDialog(null,
+                "Введите название компьютера/станции. Если оставить поле пустым, будет создано случайное имя.",
+                "Название станции", JOptionPane.PLAIN_MESSAGE);
+        return stationName == null ? "" : stationName.trim();
     }
 
     private static String requestDepartment(List<String> departments) throws IOException {

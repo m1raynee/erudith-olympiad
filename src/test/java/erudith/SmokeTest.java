@@ -259,6 +259,16 @@ public final class SmokeTest {
     }
 
     private static void testEncryptedCollection(Path directory) throws Exception {
+        check(DataStore.resultFileName("Station 1/West").equals("results_Station_1_West.enc"),
+                "station names should be made safe for result filenames");
+        check(DataStore.resultFileName(" ").matches("results_[a-f0-9]{32}\\.enc"),
+                "an empty station name should get a random result filename");
+
+        Path namedDirectory = directory.resolve("named-station");
+        new DataStore(namedDirectory, "Station One", "test-passphrase".toCharArray());
+        check(Files.exists(namedDirectory.resolve("results_Station_One.enc")),
+                "the station name should be included in the result filename");
+
         Path firstDirectory = directory.resolve("branch-one");
         Path secondDirectory = directory.resolve("branch-two");
         DataStore firstStore = new DataStore(firstDirectory, "test-passphrase".toCharArray());

@@ -27,13 +27,34 @@ final class DataStore {
     private final SecretKeySpec key;
 
     DataStore(Path directory, char[] password) throws IOException {
+        this(directory, directory.resolve("results.enc"), password);
+    }
+
+    DataStore(Path directory, String stationName, char[] password) throws IOException {
+        this(directory, directory.resolve(resultFileName(stationName)), password);
+    }
+
+    private DataStore(Path directory, Path file, char[] password) throws IOException {
         Files.createDirectories(directory);
-        file = directory.resolve("results.enc");
+        this.file = file;
         try {
-            key = initialize(directory, password);
+            key = initialize(file, directory, password);
         } finally {
             Arrays.fill(password, '\0');
         }
+    }
+
+    static String resultFileName(String stationName) {
+        String safeName = stationName == null ? "" : stationName.trim()
+                .replaceAll("[^\\p{L}\\p{N}_-]+", "_")
+                .replaceAll("^[_-]+|[_-]+$", "");
+        if (safeName.length() > 64) {
+            safeName = safeName.substring(0, 64);
+        }
+        if (safeName.isEmpty()) {
+            safeName = UUID.randomUUID().toString().replace("-", "");
+        }
+        return "results_" + safeName + ".enc";
     }
 
     synchronized void register(Participant participant) throws IOException {
@@ -76,8 +97,7 @@ final class DataStore {
         }
     }
 
-    private static SecretKeySpec initialize(Path directory, char[] password) throws IOException {
-        Path file = directory.resolve("results.enc");
+    private static SecretKeySpec initialize(Path file, Path directory, char[] password) throws IOException {
         if (Files.exists(file)) {
             byte[] salt;
             try (DataInputStream input = new DataInputStream(Files.newInputStream(file))) {

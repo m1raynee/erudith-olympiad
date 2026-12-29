@@ -7,7 +7,7 @@
 Нужен JDK 11 или новее. Из корня проекта выполните:
 
 ```text
-java src/main/java/erudith/Build.java build
+java Build.java build
 ```
 
 Результат — `build/erudith-test.jar` и `build/erudith-organizer.jar`. Эта команда не создаёт `questions.pack` и не собирает архивы для проводящих.
@@ -21,7 +21,7 @@ java src/main/java/erudith/Build.java build
 Команда требует `packaging/questions.pack`, JDK 11+, доступ в интернет и `tar` для распаковки Linux JRE. Java сама загружает и распаковывает Windows JRE; для Linux использует системный `tar`.
 
 ```text
-java src/main/java/erudith/Build.java package
+java Build.java package
 ```
 
 Готовые ZIP-архивы появятся в `dist/` для Windows x64/x86 и Linux x64/ARM32/AArch64. Их и пароль передают раздельно. Не выдавайте проводящим исходники вопросов или JAR организатора.

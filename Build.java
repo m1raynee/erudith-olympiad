@@ -382,6 +382,9 @@ public final class Build {
         Files.walkFileTree(root, new SimpleFileVisitor<Path>() {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+                if (!file.toFile().setWritable(true)) {
+                    throw new IOException("Не удалось снять атрибут «только чтение» перед удалением: " + file);
+                }
                 Files.delete(file);
                 return FileVisitResult.CONTINUE;
             }
