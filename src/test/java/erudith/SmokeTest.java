@@ -24,6 +24,7 @@ public final class SmokeTest {
             testEncryptedCollection(directory);
             testOldPlaintextIsNotImported(directory);
             testClosePassword();
+            testQuestionElapsedTime();
             System.out.println("Smoke tests passed.");
         } finally {
             deleteTree(directory);
@@ -77,6 +78,15 @@ public final class SmokeTest {
         char[] wrong = "wrong-passphrase".toCharArray();
         check(ParticipantWindow.verifyPassword(correct, expected), "close password should accept the exact password");
         check(!ParticipantWindow.verifyPassword(wrong, expected), "close password should reject a wrong password");
+    }
+
+    private static void testQuestionElapsedTime() {
+        check(ParticipantWindow.elapsedSeconds(1000, 5000) == 4,
+                "elapsed time should be measured from the current question start");
+        check(ParticipantWindow.elapsedSeconds(5000, 8000) == 3,
+                "the next question elapsed time should restart from the previous answer");
+        check(ParticipantWindow.elapsedSeconds(8000, 7000) == 0,
+                "elapsed time should not become negative if the clock moves backwards");
     }
 
     private static void testQuestionPacks(Path directory) throws Exception {

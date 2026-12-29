@@ -46,6 +46,7 @@ final class ParticipantWindow {
     private int questionIndex;
     private int score;
     private long startedAt;
+    private long questionStartedAt;
     private long deadlineAt;
     private long remainingSeconds;
     private javax.swing.Timer timer;
@@ -373,6 +374,7 @@ final class ParticipantWindow {
         score = 0;
         remainingSeconds = durationSeconds;
         startedAt = System.currentTimeMillis();
+        questionStartedAt = startedAt;
         deadlineAt = startedAt + durationSeconds * 1000L;
         renderQuestion();
         cards.show(root, "question");
@@ -558,9 +560,10 @@ final class ParticipantWindow {
         PresentedQuestion current = presentation.get(questionIndex);
         PresentedOption option = current.options.get(selected);
         boolean correct = option.originalIndex == current.question.correctChoice;
+        long answeredAt = System.currentTimeMillis();
         try {
             store.saveAnswer(participant, current.question, selected + 1,
-                    Math.max(0, (System.currentTimeMillis() - startedAt) / 1000));
+                    elapsedSeconds(questionStartedAt, answeredAt));
         } catch (IOException e) {
             Main.showError("Не удалось сохранить ответ. Тестирование остановлено: " + e.getMessage());
             if (timer != null) {
@@ -568,6 +571,7 @@ final class ParticipantWindow {
             }
             return;
         }
+        questionStartedAt = answeredAt;
         if (correct) {
             score++;
         }
@@ -577,6 +581,10 @@ final class ParticipantWindow {
         } else {
             renderQuestion();
         }
+    }
+
+    static long elapsedSeconds(long questionStartedAt, long answeredAt) {
+        return Math.max(0, (answeredAt - questionStartedAt) / 1000);
     }
 
     private void startTimer() {
